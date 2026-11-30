@@ -172,6 +172,27 @@ the API-side resource grouping.
   source's own column names; a source that omits an output column serves `NA` for it.
   Monarch additionally declares `uuid_from`, the columns its synthesised row id is composed
   from. See section 13 for what a refresh of these involves.
+- **Gene constraint** → `gene_constraint.py`. One plain TSV per profile (`file`), or `None`
+  where the profile does not serve it, which also leaves `/gene_constraint/{gene}`
+  unregistered there. The shared `app/config/gene_constraint.py` declares the columns and the
+  type each is served as; the file must carry exactly those, as
+  `genetics-results-munge/scripts/munge_gene_constraint.py` writes them. A new gnomAD release
+  is a new file name beside the old one and a one-line profile edit, as for gene-disease
+  (section 13), plus `version` and `publication_date` on the `gnomad_constraint` registry
+  entry of each profile that serves it.
+- **Trait name embeddings** → `trait_embeddings.py`. Not a dataset to add but an index over
+  all of them: one vector per distinct trait name `/resource_metadata` serves, built by
+  `genetics-results-munge/scripts/build_trait_embeddings.{py,sh}` and read by `/trait_search`
+  and `/trait_similarity`. The profile names a release *pointer* (`release_pointer`, or
+  `TRAIT_EMBEDDINGS_RELEASE_POINTER`), not a file, in the manner of section 20: the daly
+  profile names `gs://daly-genetics-results/trait_embeddings/releases/CURRENT`, the finngen
+  profile `None`, which leaves both routes unregistered. **Adding a dataset with phenotype
+  metadata, or changing trait names, makes the index stale**: the new traits are simply absent
+  from `/trait_search` until it is rebuilt against an API that serves them
+  (`API_BASE=... scripts/build_trait_embeddings.sh --stage`, see the munge repo's
+  `docs/trait-embeddings.md`). The rebuild embeds only names the current release lacks, and
+  results-api switches to the new release at its next pointer refresh, without a deploy.
+  `/trait_similarity` is unaffected by staleness, since it embeds what it is given.
 - **Open chromatin / variant effect** — unlike a plain new dataset (which only needs a
   `datasets.yaml` entry plus an existing product config), these are two **new products**.
   Each gets its own new results-api tabix vertical (`open_chromatin.py` / `variant_effect.py`,

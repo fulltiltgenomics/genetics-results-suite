@@ -21,7 +21,8 @@ logger = logging.getLogger(__name__)
 # data types that are served by results-api and can be verified
 API_SERVED_DATA_TYPES = frozenset({
     "gwas", "eqtl", "pqtl", "sqtl", "caqtl", "metaboqtl", "mixed",
-    "exome", "gene_based", "expression", "gene_disease", "chromatin_peaks",
+    "exome", "gene_based", "expression", "gene_disease", "gene_constraint",
+    "chromatin_peaks", "trait_embedding",
 })
 
 # profiles whose deployments hold the single-cell expression data. daly and daly-staging both run
