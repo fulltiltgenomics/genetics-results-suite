@@ -2348,18 +2348,13 @@ Established read-only on 2026-08-13 and worth stating
 plainly because the project's name argues the opposite: **`phewas-development` IS
 production.** In that project: one GKE cluster and one kubeconfig context
 (`gke_phewas-development_europe-west1-b_finngenie`), no companion
-`phewas-production`, one application namespace (`genetics`), and **four** BigQuery
-datasets — `genetics_api_logs`, `genetics_chat_logs`, `genetics_results`, and since
-2026-08-14 `genetics_dev`, which `--tree worktree` points
-db-api at. It was created as a **chr22-only subset** and has been a **persistent
-full-size copy of `genetics_results`** only since the 2026-08-18 widening, which took it
-from 0.57 GB to all **755,813,602 rows / 136.69 GB**. It is not a clone and shares no
-blocks with production: the widening was a `TRUNCATE` + `INSERT … SELECT` reload, so it
-is a storage line of its own (`docs/bigquery-dev-dataset.md`, "Why this exists";
-`docs/local-dev-vm.md`, "The dev dataset"). So the results data *does* have a standing
-dev copy; the two log datasets do not, and neither does the cluster. The survey line
-this paragraph used to carry — "exactly three … with no dev copy of any of them" — is
-the enumeration that rotted. The live results-api carries `DEPLOY_ENV=prod` and
+`phewas-production`, one application namespace (`genetics`), and three served BigQuery
+datasets — `genetics_api_logs`, `genetics_chat_logs`, `genetics_results`. A fourth,
+`genetics_dev`, was built in August 2026 as a standalone full-size copy of
+`genetics_results` for the local dev stack; it is **no longer maintained**, lacks the
+views added since, and nothing points at it (`docs/bigquery-dev-dataset.md`, "Why this
+exists"). So neither the results data, the log datasets nor the cluster has a standing dev
+copy. The live results-api carries `DEPLOY_ENV=prod` and
 `LOG_SOURCE=finngenie_prod`. The `daly` profile is a **second production brand** with its
 own project, region, domain and real users, not a staging copy, so it is not a canary.
 (`log_source` `genetics-results-api-dev1` in the monitoring section is historical; nothing
@@ -2400,10 +2395,7 @@ two clusters this admin instance can reach:
 kubeconfig context here and `gcloud container clusters list --project phewas-development`
 returns 403. Its node count, cluster state and dataset contents are therefore unverifiable
 from this repo. The one-cluster / one-context / one-namespace facts above rest on that
-2026-08-13 survey; the **fourth dataset** does not — the
-`genetics_dev` creation date, the chr22 origin and the row/byte figures come from the
-later work recorded in `docs/bigquery-dev-dataset.md` and `docs/local-dev-vm.md`
-(created 2026-08-14, measured after the 2026-08-18 widening).
+2026-08-13 survey.
 
 Consequently every BigQuery DDL change is a change to live data by default. The
 rehearsal ground is `scripts/bq-dev-dataset.sh`, which builds a rehearsal dataset
@@ -2488,8 +2480,8 @@ and select which tool list `/mcp` serves for a given run.
 from-scratch setup is [docs/local-dev-vm.md](https://github.com/fulltiltgenomics/genetics-results-suite-internal/blob/master/docs/local-dev-vm.md).
 
 ```
-./scripts/dev-stack.sh up                 # worktree trees, db-api on genetics_dev
-./scripts/dev-stack.sh up --tree main     # main checkouts, db-api on genetics_results
+./scripts/dev-stack.sh up                 # worktree trees
+./scripts/dev-stack.sh up --tree main     # main checkouts
 ./scripts/dev-stack.sh status             # port, health, and which tree each pid runs from
 ./scripts/dev-stack.sh down
 ```
@@ -2556,20 +2548,11 @@ What is load-bearing about it:
 - **`status` reads `DATASET_ID` from `/proc/<pid>/environ`**, because `/health` does not
   report it and an unset `DATASET_ID` means production — `api/main.py` defaults it to
   `genetics_results`. It prints that case as `PRODUCTION` rather than as a blank.
-- **`--tree worktree` defaults db-api to `genetics_dev`**, the persistent full-size copy
-  in `phewas-development`: every product table and view, and since 2026-08-18 every
-  production row — 755,813,602 rows / 136.69 GB, each table matching its `genetics_results`
-  counterpart exactly. Production's 1.1 B is larger only by the three `credible_sets_exp_*`
-  tables dev deliberately omits. Any gene smoke-tests, on any of the 23 chromosomes;
-  `APOE` no longer returns zero. Reload it with `TRUNCATE` + `INSERT … SELECT` and an
-  explicit column list, never a CTAS or clone — as measured in `phewas-development` on
-  2026-08-18, no dev table's schema equals production's (every product table carries
-  descriptions and `REQUIRED` modes that that project's `genetics_results`, `NULLABLE` and
-  undescribed, does not), and a CTAS inherits neither those, nor the `chr` range
-  partitioning, nor the clustering. It is a
-  different object from the `genetics_results_dev` *rehearsal* clone of
-  [docs/bigquery-dev-dataset.md](https://github.com/fulltiltgenomics/genetics-results-suite-internal/blob/master/docs/bigquery-dev-dataset.md), which is created and torn down
-  around one DDL change.
+- **db-api reads `genetics_results` from either tree** unless `--dataset` names another:
+  no standing dev copy of the dataset is maintained, so the local stack serves production
+  data, read-only through db-api. To rehearse a schema or view change, build the
+  `genetics_results_dev` clone of
+  [docs/bigquery-dev-dataset.md](https://github.com/fulltiltgenomics/genetics-results-suite-internal/blob/master/docs/bigquery-dev-dataset.md) and pass it as `--dataset`.
 
 Nothing here touches a cluster: it starts local processes and reads BigQuery.
 

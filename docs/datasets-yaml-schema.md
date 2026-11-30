@@ -109,7 +109,7 @@ never `FROM genetics_results.credible_sets_v`. These examples
 are copied verbatim into `sandbox/schema/<view>.md` and are what a sandboxed agent imitates,
 so the convention here becomes the convention in generated queries. db-api sets
 `default_dataset` on the job configs it submits, so **BigQuery** resolves a bare name against
-whichever dataset that binary serves, which is what lets one binary serve `genetics_dev` and
+whichever dataset that binary serves, which is what lets one binary serve a rehearsal dataset and
 `genetics_results` with no change to the SQL. `genetics-results-suite-4h6.53` replaced an
 earlier `_qualify_tables` regex rewrite in db-api with this; **the failure mode that
 description carried no longer exists** — backticking a bare name used to defeat the rewrite

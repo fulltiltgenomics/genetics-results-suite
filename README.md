@@ -819,8 +819,8 @@ see [docs/local-dev-vm.md](https://github.com/fulltiltgenomics/genetics-results-
 `scripts/dev-stack.sh` to drive them:
 
 ```bash
-./scripts/dev-stack.sh up                 # all of them from the worktree trees, db-api on genetics_dev
-./scripts/dev-stack.sh up --tree main     # all of them from the main checkouts, db-api on genetics_results
+./scripts/dev-stack.sh up                 # all of them from the worktree trees
+./scripts/dev-stack.sh up --tree main     # all of them from the main checkouts
 ./scripts/dev-stack.sh status             # port, health, and which tree each pid is serving
 ./scripts/dev-stack.sh down
 ```
@@ -829,9 +829,8 @@ Both trees use the same ports, so `up` frees each port first and one tree serves
 time; switching back is `down` then `up --tree main`. A port is only freed when its holder
 is this suite's — checked against `/proc/<pid>/cwd` and the command line — so an unrelated
 app on `:3000` or `:8080` is reported and left alone (`--force` overrides) rather than
-killed. `--tree worktree` points db-api at `genetics_dev`, the persistent **full-size**
-copy of production's 15 tables (755,813,602 rows / 136.69 GB since 2026-08-18) — any gene
-on any chromosome smoke-tests, `APOE` included. Nothing in this script touches the cluster. See "Running the local dev stack" in
+killed. db-api reads `genetics_results`, production data, from either tree unless
+`--dataset` names another. Nothing in this script touches the cluster. See "Running the local dev stack" in
 `docs/project-spec.md`.
 
 ### Per-repo development setup (once per clone)

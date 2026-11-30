@@ -3,9 +3,11 @@
 # matching git worktrees — and point db-api at one dataset.
 #
 # Usage:
-#   scripts/dev-stack.sh up                    worktree trees + genetics_dev  (the default)
-#   scripts/dev-stack.sh up --tree main        main checkouts + genetics_results (production)
-#   scripts/dev-stack.sh up --dataset genetics_results
+#   scripts/dev-stack.sh up                    worktree trees (the default)
+#   scripts/dev-stack.sh up --tree main        main checkouts
+#   scripts/dev-stack.sh up --dataset genetics_results_dev
+#                                              db-api on another dataset; the default for
+#                                              either tree is genetics_results (production)
 #   scripts/dev-stack.sh up db-api chat-api    only those services
 #   ENABLE_CREDIBLE_SETS_STATS=true scripts/dev-stack.sh up mcp-server
 #                                              ... serving a different /mcp tool surface
@@ -166,12 +168,9 @@ else
     done
 fi
 
-# The dataset default follows the tree, because that pairing is the whole point: the
-# worktree branches are developed against the small chr22 dev dataset, and master is what
-# the user runs against production. Either can be overridden with --dataset.
-if [ -z "$DATASET" ]; then
-    if [ "$TREE" = worktree ]; then DATASET=genetics_dev; else DATASET=genetics_results; fi
-fi
+# production for either tree: no standing dev copy of the dataset is maintained, so a
+# default naming one would point db-api at views that are not there
+DATASET="${DATASET:-genetics_results}"
 
 # --------------------------------------------------------------------------------------
 # Where the trees are. Same resolution as scripts/sync-datasets.sh: the siblings sit next
@@ -727,8 +726,7 @@ cmd_status() {
     done
     pid="$(port_pids 8080 | head -1)"
     if [ -n "$pid" ]; then
-        # db-api's /health does not name the dataset, and getting this wrong is the whole
-        # hazard the dev dataset exists to remove — so read it from the process itself.
+        # db-api's /health does not name the dataset, so read it from the process itself.
         # An UNSET DATASET_ID means production (api/main.py defaults it to genetics_results).
         echo
         echo "db-api reads:   $(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep '^DATASET_ID=' || echo 'DATASET_ID unset -> genetics_results (PRODUCTION)')"
