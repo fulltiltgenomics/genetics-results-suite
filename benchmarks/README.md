@@ -208,12 +208,13 @@ still valid, it just cannot carry the proof.
 
 ## Raise the chat service's rate limit BEFORE a full run
 
-`chat_api` rate-limits per user: **`RATE_LIMIT_PER_HOUR` defaults to 20,
-`RATE_LIMIT_PER_DAY` to 40 and `RATE_LIMIT_PER_WEEK` to 100**. A full run is 48 model turns
-per user, so it exceeds all three.
+`chat_api` rate-limits per user: **`RATE_LIMIT_PER_HOUR` defaults to 40,
+`RATE_LIMIT_PER_DAY` to 100 and `RATE_LIMIT_PER_WEEK` to 300**. A full run is 48 model turns
+per user, so it exceeds the hourly one, and the windows persist across a restart of the
+service, so a second run the same day meets the daily one.
 
 This does not fail cleanly, which is why it needs saying. Measured 2026-08-19: a full run
-against the defaults produced **8 ok / 16 error / 29 not_attempted per arm** — the turns
+against the defaults of the time (20/40/100) produced **8 ok / 16 error / 29 not_attempted per arm** — the turns
 replayed before the refusal kept their cost, everything after cascaded, and the saved report
 still looked complete (20 cases, both arms, correct `arm_tools`) while carrying **8 of 53**
 matched pairs. It reads as a finished benchmark of a handful of questions.
