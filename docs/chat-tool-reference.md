@@ -2535,6 +2535,76 @@ Get all genes in a genomic region. Returns genes overlapping the specified coord
 
 `required`: ['chr', 'start', 'end']
 
+#### `get_protein_features_at_variant`
+`TOOL_DEFINITIONS` — group `results`
+
+Description as sent to the model:
+
+```text
+For genomic variants, the residue each one changes and what is known about that residue in this deployment's protein structure release: the amino-acid change, the sequence features covering the position (UniProt features and TED domains, each with `evidence_tier`: experimental, curated, predicted or unknown) and the residue's pLDDT (AlphaFold per-residue confidence, 0-100) in the model file that owns it.
+
+One result per (variant, protein); a variant on several proteins has several. The release is FROZEN: features are UniProt's as of the release, so they can lag or differ from the live get_protein_annotations. Use this tool when the question starts from a variant and wants its structural context or confidence; use get_protein_annotations for the current full UniProt entry.
+
+A variant listed under `variants_without_residue_row` is not missense on the canonical UniProt isoform under the release's annotation, or is on a protein this deployment does not serve. Say exactly that; do not call it non-coding, synonymous or benign on this evidence. A pLDDT below 70 is low confidence, below 50 usually disorder: say so when quoting a feature or a distance there.
+```
+
+| parameter | type | req | default | enum / items / bounds | description |
+|---|---|---|---|---|---|
+| `variants` | `array` | yes | — | items: `{"type": "string"}` | Variants as 'chr:pos:ref:alt' on GRCh38, e.g. ['7:140753336:A:T']. Batch them in one call (at most 50). |
+
+`required`: ['variants']
+
+#### `get_3d_distance_between_variants`
+`TOOL_DEFINITIONS` — group `results`
+
+Description as sent to the model:
+
+```text
+3D distance between the residues that variants change, on the predicted (AlphaFold) model in this deployment's protein structure release. Every pair of the given variants that fall on one protein gets a row: `distance` (C-alpha to C-alpha, in angstrom), `pae` (predicted aligned error for that pair, angstrom) and `min_plddt` (the lower of the two residues' pLDDT).
+
+NEVER QUOTE A DISTANCE WITHOUT ITS `pae` AND `min_plddt`. A short distance with a high PAE (above about 15) is two confidently folded pieces placed against each other at a guess, not evidence of proximity; a low pLDDT (below 70) means the residue's own position is uncertain.
+
+`status` says what a row is:
+- `measured`: distance, pae and min_plddt are given.
+- `no_shared_model_file`: a long protein is predicted as overlapping windows, each in its own coordinate frame, and no single model file contains both residues. There is NO distance for this pair; report that, and never estimate one from sequence separation or from other pairs.
+- `same_residue`: both variants change the same residue.
+- `different_proteins`: the variants are on different proteins.
+A variant under `variants_without_residue_row` is not missense on the canonical UniProt isoform under the release's annotation, or is on a protein this deployment does not serve, nothing stronger.
+
+These are distances in a predicted monomer model: no ligands, partners or alternative conformations.
+```
+
+| parameter | type | req | default | enum / items / bounds | description |
+|---|---|---|---|---|---|
+| `variants` | `array` | yes | — | items: `{"type": "string"}` | Two or more variants as 'chr:pos:ref:alt' on GRCh38 (at most 50); every pair on a shared protein is measured. |
+
+`required`: ['variants']
+
+#### `get_3d_neighbourhood`
+`TOOL_DEFINITIONS` — group `results`
+
+Description as sent to the model:
+
+```text
+The residues in 3D proximity of one residue on the predicted (AlphaFold) model in this deployment's protein structure release, and optionally which of a list of variants fall among them. The centre is a `variant` (the residue it changes) or a `protein` with a `position`.
+
+A residue is a neighbour when its C-alpha is closer than `radius` (default 15 angstrom) AND, where the release has PAE for the protein, the pair's PAE is below `pae_cutoff` (default 15). `pae_filter_applied` says whether the PAE filter was used: it is false for a protein without PAE and when `apply_pae_filter` is false, and such a neighbourhood is distance-only; say so when reporting it. Each neighbour comes with `distance`, `pae` and `plddt`; quote a distance only together with its PAE and pLDDT.
+
+Pass `variants` to ask which of them change a residue in the neighbourhood: each comes back with `in_neighbourhood` and, when true, its distance, PAE and pLDDT. For the exact distance to a variant outside it, use get_3d_distance_between_variants. In a protein predicted as several model files, a neighbourhood never contains a residue that shares no file with the centre.
+```
+
+| parameter | type | req | default | enum / items / bounds | description |
+|---|---|---|---|---|---|
+| `variant` | `string` | no | — | — | Centre as a variant 'chr:pos:ref:alt' (GRCh38). Give this, or `protein` with `position`. |
+| `protein` | `string` | no | — | — | UniProt accession (preferred) or gene symbol. Required with `position`; with `variant` it chooses the protein when the variant is on several. |
+| `position` | `integer` | no | — | — | Centre as a protein position (1-based residue number on the canonical UniProt isoform). |
+| `radius` | `number` | no | `15` | — | C-alpha distance threshold in angstrom. |
+| `pae_cutoff` | `integer` | no | `15` | — | PAE threshold in angstrom, a whole number. |
+| `apply_pae_filter` | `boolean` | no | `true` | — | False gives a distance-only neighbourhood (PAE is still reported). |
+| `variants` | `array` | no | — | items: `{"type": "string"}` | Optional variants ('chr:pos:ref:alt') to place in or out of the neighbourhood (at most 50). |
+
+`required`: []
+
 #### `get_ld_between_variants`
 `TOOL_DEFINITIONS` — group `results`
 
@@ -2882,12 +2952,12 @@ Get schema for database tables. **Always call this before query_database** to di
 Description as sent to the model:
 
 ```text
-List the `genetics` SDK surface available to analysis scripts, one module at a time. Returns signatures with their docstrings, and the `usage` line saying exactly how to import it. Call this before writing a script instead of guessing function names. Modules: 'genetics' (the sync functions a script calls), 'client' (the awaitable GeneticsClient form), 'errors' (what a script catches), 'plots' (the standard figures), 'linemodels' (clustering variants by the relationship between their effects in two GWAS, with the parameter guidance), 'mr' (Mendelian randomization), 'enrichment' (gene set over-representation, preranked GSEA, competitive and GWAS-locus tests). Omit `module` for a cheap index of module names and the functions each exports.
+List the `genetics` SDK surface available to analysis scripts, one module at a time. Returns signatures with their docstrings, and the `usage` line saying exactly how to import it. Call this before writing a script instead of guessing function names. Modules: 'genetics' (the sync functions a script calls), 'client' (the awaitable GeneticsClient form), 'errors' (what a script catches), 'plots' (the standard figures), 'linemodels' (clustering variants by the relationship between their effects in two GWAS, with the parameter guidance), 'mr' (Mendelian randomization), 'enrichment' (gene set over-representation, preranked GSEA, competitive and GWAS-locus tests), 'structure' (distances, PAE and 3D neighbourhoods on predicted protein models). Omit `module` for a cheap index of module names and the functions each exports.
 ```
 
 | parameter | type | req | default | enum / items / bounds | description |
 |---|---|---|---|---|---|
-| `module` | `string` | no | — | enum: `genetics`, `client`, `errors`, `plots`, `linemodels`, `mr`, `enrichment` | SDK module to describe. Omit for the index. |
+| `module` | `string` | no | — | enum: `genetics`, `client`, `errors`, `plots`, `linemodels`, `mr`, `enrichment`, `structure` | SDK module to describe. Omit for the index. |
 
 `required`: []
 

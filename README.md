@@ -476,10 +476,11 @@ Two checks then run on every commit, and they differ in what they do to it:
 | `scripts/check-doc-drift.sh` | warns, commit proceeds |
 | `scripts/lint-staged.sh` (ruff, staged Python only) | **blocks the commit** |
 
-Both scripts, and `install-git-hooks.sh` itself, are the same files in every repo of the
-suite: this repo holds the source and `scripts/vendor.py` writes the copies named in
-`configs/vendored.yaml` into the siblings, so a fix is made here, vendored, and committed on
-both sides. What stays per repo is each `check-doc-drift.sh`'s own rules — the mechanism
+Both scripts, and `install-git-hooks.sh` itself, are kept as one copy: this repo holds the
+source and `scripts/vendor.py` writes the copies named in `configs/vendored.yaml` into the
+siblings that take them, so a fix is made here, vendored, and committed on both sides.
+genetics-results-browser's `lint-staged.sh` is its own eslint gate rather than a copy, and
+genetics-results-munge takes only the doc-drift mechanism. What stays per repo is each `check-doc-drift.sh`'s own rules — the mechanism
 they source, `scripts/doc-drift-lib.sh`, is the vendored part — and whether the lint gate
 also runs `ruff format --check`, which a repo opts into by tracking a `.ruff-format-gate`
 file at its root, as genetics-mcp-server does.
@@ -531,8 +532,7 @@ This applies any terraform changes, configures kubectl, and deploys all k8s mani
 
 > **Note:** The k8s YAMLs use variable placeholders (`${REGISTRY}`, `${GCP_PROJECT}`, etc.) — `deploy.sh` substitutes these automatically from terraform output. Do not `kubectl apply -f` the YAMLs directly; always use `deploy.sh` or `rollout.sh`.
 
-> **Note:** the substitution is over the **whole document**, not over selected fields —
-> The worked examples in `configs/datasets.yaml` are chat-backend's system prompt as much as
+> **Note:** the worked examples in `configs/datasets.yaml` are chat-backend's system prompt as much as
 > the sandbox's schema docs, so one the sandbox's scan cap refuses teaches the model a query
 > that fails. `scripts/check-example-scans.py` is the guard: once `deploy.sh` knows the project
 > and dataset it dry-runs every example of the views the deployment's profile serves
@@ -543,6 +543,7 @@ This applies any terraform changes, configures kubectl, and deploys all k8s mani
 > one thing that gets a large-view example under it — run the script by hand against
 > production before committing a new example.
 
+> **Note:** the substitution is over the **whole document**, not over selected fields —
 > `deploy.sh` pipes each file in `k8s/configs/`, `k8s/deployments/` and `k8s/cronjobs/` through
 > `envsubst '<whitelist>'` in full. A whitelisted name spelled `${...}` in a *comment* is
 > therefore substituted too, and two of the values (`LEGACY_REDIRECT`, `KEYCLOAK_SERVER`) are
@@ -956,7 +957,7 @@ Where the Keycloak identity broker is enabled, oauth2-proxy uses its `oidc` prov
 - **Frontend, Chat backend**: Protected by oauth2-proxy. Unauthenticated users are redirected to the sign-in page (Google directly, or the Keycloak provider chooser).
 - **Results API**: Protected by oauth2-proxy for browser access, which routes through the BFF. Also supports `Authorization: Bearer` tokens for programmatic access — requests with a bearer token bypass both oauth2-proxy and the BFF and are validated directly by the backend (user-created tokens — the recommended path — Google Identity Tokens (deprecated) or internal shared secret). Both paths are throttled per caller at the gateway — per oauth2-proxy identity for a browser session, per token otherwise — with a concurrency cap and a per-minute rate set in `k8s/deployments/auth-gateway.yaml`; past either, nginx answers 429 before the request reaches the BFF or results-api. The ceilings sit well above what the browser UI issues and well below what a bulk script needs, so a region-by-region sweep has to serialise.
 - **MCP server**: Not behind oauth2-proxy. Uses bearer token auth via `MCP_API_KEY`, user-created tokens (recommended), Google Identity Tokens (deprecated), or — where the broker is enabled — Keycloak OAuth 2.1 access tokens.
-- **DB API**: Internal only (NetworkPolicy restricts access to chat-backend, mcp-server and — where it is deployed — the sandbox), and additionally requires the `INTERNAL_API_SECRET` bearer token on every endpoint except `/health` — the NetworkPolicy alone is not a sufficient boundary, since mcp-server is allowed through it and is itself reachable from outside.
+- **DB API**: Internal only (NetworkPolicy restricts access to chat-backend, mcp-server, the monitor CronJob (`monitor-policy.yaml`) and — where it is deployed — the sandbox), and additionally requires the `INTERNAL_API_SECRET` bearer token on every endpoint except `/health` — the NetworkPolicy alone is not a sufficient boundary, since mcp-server is allowed through it and is itself reachable from outside.
 - **Internal service calls**: The chat-backend authenticates to results-api using a shared secret (`INTERNAL_API_SECRET`), auto-generated by `create-secrets.sh`.
 - **Code execution requires a browser session, proven by a secret**: `run_analysis` dispatches only when the request carries `GATEWAY_IDENTITY_SECRET` (the `gateway-identity-secret` key of `genetics-secrets`, auto-generated by `create-secrets.sh`) in `X-Gateway-Auth`, which auth-gateway sets on its two chat locations after verifying an oauth2-proxy session. That key is mounted **only** into auth-gateway and chat-backend, so mcp-server and results-api — which hold `INTERNAL_API_SECRET` by design and can reach chat-backend on the pod network — cannot mint the provenance by choosing their own headers. Unset, it refuses every dispatch. Bounds in `docs/code-execution-security.md` §5, "Layer 2c".
 - **Code-execution sandbox**: never holds `INTERNAL_API_SECRET`. chat-backend mints a short-lived (5 minute), audience-bound HS256 token per script execution, signed with a separate key (`SANDBOX_TOKEN_SIGNING_KEY`, also auto-generated by `create-secrets.sh`); db-api and results-api verify it, fail closed when the key is missing, and refuse to start at all when `SANDBOX_ENABLED=true` and either secret is unset. Both services then bound the execution in aggregate from in-process counters keyed on the token's `jti` — db-api 200 GB of BigQuery bytes, plus (since `genetics-results-suite-4h6.61`) the same request-count and concurrency rule results-api runs; results-api 1 GiB of response bytes — and both enforce 1000 requests and 4 concurrent requests (8 pod-wide) with a 4096-entry bound on the counter map. That is why the `replicas: 1` on both Deployments carries a comment saying it is load-bearing: scaling either up multiplies every one of those limits until the counters move to shared state. results-api's five and db-api's four are declared at their defaults in `k8s/deployments/results-api.yaml` and `k8s/deployments/db-api.yaml` so an operator can tune them without a rebuild, and either pod refuses to start on a value below 1 or on a pod-wide bound tighter than the per-execution one. **They bind only a request that presents a token** — a header-less request is never admitted — so results-api pairs them with an empty anonymous surface: with `ANONYMOUS_SURFACE_MINIMAL` on — its default, declared `"true"` in `k8s/deployments/results-api.yaml`, and forced by `SANDBOX_ENABLED=true` — `/healthz` is the only route it will answer without a resolved principal, and everything else 401s, so a script cannot shed its per-execution bounds by omitting the header (`genetics-results-suite-0lf`; the browser is unaffected because the BFF authenticates its upstream calls with the shared secret). That flag is deliberately **separate** from `SANDBOX_ENABLED`: while the surface keyed on the sandbox switch, disabling the sandbox during an incident silently re-opened six routes to anonymous callers. Its counterpart in genetics-mcp-server is `genetics-results-suite-618`: the tool executor used to send **no** `Authorization` header when `INTERNAL_API_SECRET` was unset, so the deployed entrypoints now refuse to start without it rather than making anonymous calls that no log can distinguish from authenticated ones. The remaining gap — the two pod-wide bounds are cross-tenant denial surfaces — is documented in `docs/code-execution-security.md` §4.

@@ -279,7 +279,7 @@ The value for each categorical column entry controls how distinct values are fet
 | Value  | Meaning |
 |--------|---------|
 | `null` | Independent -- all distinct values returned as a flat list |
-| `"resource"` | Dependent -- distinct values grouped by the named parent column |
+| a column name (`"resource"`; `"resource1"` / `"resource2"` in `colocalization_v`) | Dependent -- distinct values grouped by the named parent column |
 
 Example: `dataset: "resource"` means the allowed dataset values differ per resource.
 
@@ -621,13 +621,13 @@ data-file configs all spell a resource the same way (`bipex2`, `schema2`,
 **"Dev environment" here means running the service processes on a workstation, and
 nothing more.** There is no dev namespace, and no deployed service reads a dev BigQuery
 dataset: `phewas-development` *is* production, and so is the daly `finngenie` cluster. The
-suite runs three clusters in two projects (`docs/environments.md`); the `daly-staging`
+suite runs three clusters in two projects (`docs/environments.md`, private internal repo); the `daly-staging`
 cluster serves whatever its `bq_dataset` tfvar names, and with the key absent that is
 `genetics_results` — the same dataset both `daly` and `finngen` production serve. The
 rehearsal and local-dev datasets that do exist in each project are listed in
-`docs/bigquery-dev-dataset.md`, "Which rehearsal datasets exist, per project".
+`docs/bigquery-dev-dataset.md` (private internal repo), "Which rehearsal datasets exist, per project".
 A locally-run service reads a **live** `genetics_results` unless it is pointed elsewhere. To rehearse a BigQuery schema or view
-change against a throwaway dataset instead, see `docs/bigquery-dev-dataset.md` and
+change against a throwaway dataset instead, see `docs/bigquery-dev-dataset.md` (private internal repo) and
 `scripts/bq-dev-dataset.sh`.
 
 Each service repo (genetics-results-api, genetics-results-db) runs independently in
