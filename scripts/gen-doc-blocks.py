@@ -404,7 +404,7 @@ LAYOUT = {
     "sandbox": "sandbox image build context for model-authored Python; the SDK is "
                "pip-installed from genetics-mcp-server at build time",
     "scripts": "build, deploy and verification scripts",
-    "scripts/lib": "shared library: DEPLOY_ENV resolution, the kubectl context guard, sibling-repo resolution, the repo's fixed paths, the harnesses' check recorder, the brainzzz STS and MCP client-registration template renderers deploy.sh and the live-realm scripts share",
+    "scripts/lib": "shared library: DEPLOY_ENV resolution, the kubectl context guard, sibling-repo resolution, the repo's fixed paths, the harnesses' check recorder, the brainzzz and CDE Portal STS and MCP client-registration template renderers deploy.sh and the live-realm scripts share",
     "scripts/cellxgene": "the CELLxGENE proving-ground Batch job spec; the pipeline itself "
                          "lives in genetics-results-munge",
     "scripts/monitor": "the monitoring CronJob's Python package",
@@ -453,6 +453,11 @@ LAYOUT = {
                                             "on its assertions, from the keycloak/ templates",
     "scripts/keycloak-link-brainzzz-users.sh": "link realm users to the brainzzz provider so "
                                               "its assertions resolve them; --unlink revokes",
+    "scripts/keycloak-register-cde.sh": "one CDE Portal environment (dev or prod): its client, "
+                                       "STS identity provider for the jwt-bearer grant and "
+                                       "client policy, from the keycloak/ templates",
+    "scripts/keycloak-link-cde-users.sh": "link realm users to one CDE Portal environment's "
+                                         "provider by hand; --unlink revokes",
     "scripts/brainzzz-grant-proving-ground.py": "mint brainzzz-shaped assertions with the "
                                                 "staging test key and measure the grant end "
                                                 "to end, token endpoint through /mcp",

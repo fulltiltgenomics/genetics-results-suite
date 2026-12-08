@@ -1,0 +1,28 @@
+{
+  "clientId": "${CDE_ALIAS}",
+  "name": "CDE Portal (GeneGenie MCP)",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": false,
+  "standardFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": true,
+  "secret": "${CDE_CLIENT_SECRET}",
+  "attributes": {
+    "oauth2.jwt.authorization.grant.enabled": "true",
+    "oauth2.jwt.authorization.grant.idp": "${CDE_ALIAS}"
+  },
+  "defaultClientScopes": ["openid", "email", "profile"],
+  "protocolMappers": [
+    {
+      "name": "mcp-audience",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "config": {
+        "included.custom.audience": "${OAUTH_RESOURCE_URL}",
+        "access.token.claim": "true",
+        "id.token.claim": "false"
+      }
+    }
+  ]
+}

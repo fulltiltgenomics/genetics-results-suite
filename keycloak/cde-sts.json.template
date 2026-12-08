@@ -1,0 +1,48 @@
+{
+  "identityProvider": {
+    "alias": "${CDE_ALIAS}",
+    "providerId": "jwt-authorization-grant",
+    "displayName": "CDE Portal STS (${CDE_ALIAS})",
+    "enabled": true,
+    "trustEmail": false,
+    "hideOnLogin": true,
+    "config": {
+      "issuer": "${CDE_STS_ISSUER}",
+      "useJwksUrl": "${CDE_STS_USE_JWKS}",
+      "jwksUrl": "${CDE_STS_JWKS_URL}",
+      "publicKeySignatureVerifier": "${CDE_STS_PUBLIC_KEY}",
+      "jwtAuthorizationGrantEnabled": "true",
+      "jwtAuthorizationGrantAssertionReuseAllowed": "false",
+      "jwtAuthorizationGrantMaxAllowedAssertionExpiration": "300",
+      "jwtAuthorizationGrantAssertionSignatureAlg": "RS256",
+      "jwtAuthorizationGrantAllowedClockSkew": "30",
+      "jwtAuthorizationGrantLimitAccessTokenExp": "false"
+    }
+  },
+  "clientProfile": {
+    "name": "${CDE_ALIAS}-assertion",
+    "description": "Claims a CDE Portal STS assertion must carry before it is exchanged for a token",
+    "executors": [
+      {
+        "executor": "jwt-claim-enforcer",
+        "configuration": { "claim-name": "sub", "allowed-value": "${CDE_SUB_REGEX}" }
+      },
+      {
+        "executor": "jwt-claim-enforcer",
+        "configuration": { "claim-name": "act", "allowed-value": "" }
+      }
+    ]
+  },
+  "clientPolicy": {
+    "name": "${CDE_ALIAS}-assertion",
+    "description": "Apply the ${CDE_ALIAS}-assertion profile to every grant that names the ${CDE_ALIAS} identity provider",
+    "enabled": true,
+    "conditions": [
+      {
+        "condition": "identity-provider-alias",
+        "configuration": { "identity_provider_aliases": ["${CDE_ALIAS}"], "is-negative-logic": false }
+      }
+    ],
+    "profiles": ["${CDE_ALIAS}-assertion"]
+  }
+}

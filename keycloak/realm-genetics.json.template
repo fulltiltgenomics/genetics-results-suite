@@ -26,7 +26,7 @@
       "webOrigins": ["https://${DOMAIN}"],
       "attributes": { "post.logout.redirect.uris": "https://${DOMAIN}/*" },
       "defaultClientScopes": ["openid", "email", "profile"]
-    }${BRAINZZZ_CLIENT_ENTRY}
+    }${BRAINZZZ_CLIENT_ENTRY}${CDE_CLIENT_ENTRIES}
   ],
   "identityProviders": [
     {
@@ -41,11 +41,11 @@
         "defaultScope": "openid email profile",
         "syncMode": "IMPORT"
       }
-    }${APPLE_IDP_ENTRY}${MICROSOFT_IDP_ENTRY}${BRAINZZZ_IDP_ENTRY}
+    }${APPLE_IDP_ENTRY}${MICROSOFT_IDP_ENTRY}${BRAINZZZ_IDP_ENTRY}${CDE_IDP_ENTRIES}
   ],
   "components": {
     "org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy": ${MCP_DCR_REGISTRATION_POLICIES}
   },
-  "clientProfiles": { "profiles": [${MCP_DCR_CLIENT_PROFILE_ENTRY}${BRAINZZZ_CLIENT_PROFILE_ENTRY}] },
-  "clientPolicies": { "policies": [${MCP_DCR_CLIENT_POLICY_ENTRY}${BRAINZZZ_CLIENT_POLICY_ENTRY}] }
+  "clientProfiles": { "profiles": [${MCP_DCR_CLIENT_PROFILE_ENTRY}${BRAINZZZ_CLIENT_PROFILE_ENTRY}${CDE_CLIENT_PROFILE_ENTRIES}] },
+  "clientPolicies": { "policies": [${MCP_DCR_CLIENT_POLICY_ENTRY}${BRAINZZZ_CLIENT_POLICY_ENTRY}${CDE_CLIENT_POLICY_ENTRIES}] }
 }

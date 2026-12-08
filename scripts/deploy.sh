@@ -11,6 +11,7 @@ SKIP_TERRAFORM="${SKIP_TERRAFORM:-false}"
 # resolve which deployment this is (DEPLOY_ENV) and load its gitignored .env
 . "${SCRIPT_DIR}/lib/env.sh"
 . "${SCRIPT_DIR}/lib/keycloak-brainzzz.sh"
+. "${SCRIPT_DIR}/lib/keycloak-cde.sh"
 . "${SCRIPT_DIR}/lib/keycloak-dcr.sh"
 resolve_deploy_env
 load_deploy_env
@@ -472,13 +473,7 @@ export OAUTH_ALLOWED_EMAILS="${OAUTH_ALLOWED_EMAILS:-${TF_OAUTH_ALLOWED_EMAILS}}
 # user handed to another service documenting this same `gcloud auth print-identity-token` flow, since
 # that token carries the identical aud. The email allow-list is the access control. Override to add
 # service-account clients.
-# The brainzzz entries are that app's own Google OAuth clients (local dev, brainzzz-dev): brainzzz
-# forwards its signed-in users' Google id_tokens to /mcp so they never log in to our Keycloak. Unlike
-# the gcloud id, these bind the token to one application. The shared ConfigMap means results-api
-# accepts them too — a deliberate choice, since the same users and allow-list apply.
 GOOGLE_TOKEN_AUDIENCE_DEFAULT="32555940559.apps.googleusercontent.com"
-GOOGLE_TOKEN_AUDIENCE_DEFAULT+=",503680530401-alkldp9h6idk1196kd2hqu82ukpa8cq9.apps.googleusercontent.com"
-GOOGLE_TOKEN_AUDIENCE_DEFAULT+=",503680530401-0q2o9e4tth0208e4l9c7u7v066eku2t6.apps.googleusercontent.com"
 export GOOGLE_TOKEN_AUDIENCE="${GOOGLE_TOKEN_AUDIENCE:-${GOOGLE_TOKEN_AUDIENCE_DEFAULT}}"
 TF_KEYCLOAK_BACKUP_BUCKET=$(terraform output -raw keycloak_backup_bucket 2>/dev/null || true)
 export KEYCLOAK_BACKUP_BUCKET="${KEYCLOAK_BACKUP_BUCKET:-${TF_KEYCLOAK_BACKUP_BUCKET}}"
@@ -756,9 +751,22 @@ if [ "${ENABLE_KEYCLOAK}" = "true" ]; then
     BRAINZZZ_CLIENT_POLICY_ENTRY=",$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["clientPolicy"]))' <<< "${BRAINZZZ_STS_JSON}")"
   fi
   export BRAINZZZ_IDP_ENTRY BRAINZZZ_CLIENT_PROFILE_ENTRY BRAINZZZ_CLIENT_POLICY_ENTRY
+  # CDE Portal: the same triple per environment (scripts/lib/keycloak-cde.sh), injected for each
+  # one whose STS issuer is set. Same fresh-DB caveat; the live path is
+  # scripts/keycloak-register-cde.sh.
+  CDE_CLIENT_ENTRIES="" CDE_IDP_ENTRIES="" CDE_CLIENT_PROFILE_ENTRIES="" CDE_CLIENT_POLICY_ENTRIES=""
+  for cde_env in ${CDE_ENVS}; do
+    cde_sts_enabled "${cde_env}" || continue
+    CDE_CLIENT_ENTRIES+=",$(render_cde_client "${cde_env}" "${ROOT_DIR}/keycloak/cde-client.json.template")"
+    CDE_STS_JSON="$(render_cde_sts "${cde_env}" "${ROOT_DIR}/keycloak/cde-sts.json.template")"
+    CDE_IDP_ENTRIES+=",$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["identityProvider"]))' <<< "${CDE_STS_JSON}")"
+    CDE_CLIENT_PROFILE_ENTRIES+=",$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["clientProfile"]))' <<< "${CDE_STS_JSON}")"
+    CDE_CLIENT_POLICY_ENTRIES+=",$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["clientPolicy"]))' <<< "${CDE_STS_JSON}")"
+  done
+  export CDE_CLIENT_ENTRIES CDE_IDP_ENTRIES CDE_CLIENT_PROFILE_ENTRIES CDE_CLIENT_POLICY_ENTRIES
   # anonymous Dynamic Client Registration for MCP clients: the registration policies and the
   # PKCE policy (scripts/lib/keycloak-dcr.sh). Unconditional, so these entries come first in the
-  # shared arrays and the brainzzz ones above carry the leading comma. Same fresh-DB caveat; the
+  # shared arrays and the brainzzz and CDE ones above carry the leading comma. Same fresh-DB caveat; the
   # live realm, and the audience mapper the import cannot carry, go through
   # scripts/keycloak-sync-dcr-policy.sh.
   MCP_DCR_JSON="$(render_mcp_dcr "${ROOT_DIR}/keycloak/mcp-dcr.json.template")"
@@ -769,12 +777,12 @@ if [ "${ENABLE_KEYCLOAK}" = "true" ]; then
   # the oauth2-proxy callback lives on the canonical web host (redirect_to_host when migrating,
   # else the primary domain) — NOT a legacy host that 301-redirects away.
   REALM_DOMAIN="${REDIRECT_TO_HOST:-${DOMAIN}}"
-  REALM_RENDERED="$(DOMAIN="${REALM_DOMAIN}" envsubst '${DOMAIN} ${APP_NAME} ${OAUTH_EMAIL_DOMAIN} ${GOOGLE_LOGIN_DOMAIN} ${OAUTH_ALLOWED_EMAILS} ${OAUTH2_PROXY_CLIENT_SECRET} ${GOOGLE_CLIENT_ID} ${GOOGLE_CLIENT_SECRET} ${APPLE_IDP_ENTRY} ${MICROSOFT_IDP_ENTRY} ${BRAINZZZ_CLIENT_ENTRY} ${BRAINZZZ_IDP_ENTRY} ${BRAINZZZ_CLIENT_PROFILE_ENTRY} ${BRAINZZZ_CLIENT_POLICY_ENTRY} ${MCP_DCR_REGISTRATION_POLICIES} ${MCP_DCR_CLIENT_PROFILE_ENTRY} ${MCP_DCR_CLIENT_POLICY_ENTRY}' \
+  REALM_RENDERED="$(DOMAIN="${REALM_DOMAIN}" envsubst '${DOMAIN} ${APP_NAME} ${OAUTH_EMAIL_DOMAIN} ${GOOGLE_LOGIN_DOMAIN} ${OAUTH_ALLOWED_EMAILS} ${OAUTH2_PROXY_CLIENT_SECRET} ${GOOGLE_CLIENT_ID} ${GOOGLE_CLIENT_SECRET} ${APPLE_IDP_ENTRY} ${MICROSOFT_IDP_ENTRY} ${BRAINZZZ_CLIENT_ENTRY} ${BRAINZZZ_IDP_ENTRY} ${BRAINZZZ_CLIENT_PROFILE_ENTRY} ${BRAINZZZ_CLIENT_POLICY_ENTRY} ${CDE_CLIENT_ENTRIES} ${CDE_IDP_ENTRIES} ${CDE_CLIENT_PROFILE_ENTRIES} ${CDE_CLIENT_POLICY_ENTRIES} ${MCP_DCR_REGISTRATION_POLICIES} ${MCP_DCR_CLIENT_PROFILE_ENTRY} ${MCP_DCR_CLIENT_POLICY_ENTRY}' \
     < "${ROOT_DIR}/keycloak/realm-genetics.json.template")"
   kubectl create secret generic keycloak-realm \
     --from-literal=realm.json="${REALM_RENDERED}" \
     -n "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
-  echo "keycloak-realm rendered (IdPs: google${APPLE_SERVICES_ID:+ apple}${MICROSOFT_CLIENT_ID:+ microsoft}${BRAINZZZ_STS_ISSUER:+ brainzzz})"
+  echo "keycloak-realm rendered (IdPs: google${APPLE_SERVICES_ID:+ apple}${MICROSOFT_CLIENT_ID:+ microsoft}${BRAINZZZ_STS_ISSUER:+ brainzzz}${CDE_IDP_ENTRIES:+ $(cde_enabled_aliases)})"
 fi
 
 # keycloak login theme CSS: mounted into the keycloak pod from this ConfigMap so visual tweaks
@@ -888,11 +896,11 @@ kubectl apply -f disruption-budgets/
 
 # deployments (substitute variables and image tags)
 # chat-backend's POST /provision/{alias}: the partner clients allowed to create and link their
-# own users for the jwt-bearer grant. Derived from the one partner STS knob rather than a second
-# knob to keep in step with it; an explicit BROKER_PROVISIONING_CLIENTS in .env still wins
+# own users for the jwt-bearer grant. Derived from the partners' STS knobs rather than a second
+# knob to keep in step with them; an explicit BROKER_PROVISIONING_CLIENTS in .env still wins
 if [ -z "${BROKER_PROVISIONING_CLIENTS+x}" ]; then
-  BROKER_PROVISIONING_CLIENTS=""
-  brainzzz_sts_enabled && BROKER_PROVISIONING_CLIENTS="brainzzz"
+  BROKER_PROVISIONING_CLIENTS="$(cde_enabled_aliases)"
+  brainzzz_sts_enabled && BROKER_PROVISIONING_CLIENTS="brainzzz${BROKER_PROVISIONING_CLIENTS:+,${BROKER_PROVISIONING_CLIENTS}}"
 fi
 export BROKER_PROVISIONING_CLIENTS
 

@@ -8,8 +8,8 @@ set -euo pipefail
 # Which clients count as DCR: consentRequired=true and a clientId outside the keep-set. The flag is
 # set by the anonymous "Consent Required" registration policy (keycloak/mcp-dcr.json.template) on
 # every anonymous registration, and nothing committed sets it — the realm template, the brainzzz
-# template and keycloak-register-client.sh all leave it false. The keep-set (clients[] of
-# keycloak/realm-genetics.json.template, the hand-registered brainzzz and access-grants, Keycloak's
+# and CDE templates and keycloak-register-client.sh all leave it false. The keep-set (clients[] of
+# keycloak/realm-genetics.json.template, the hand-registered brainzzz, CDE and access-grants, Keycloak's
 # built-ins) is a second lock, so a by-hand consent toggle on a real client cannot get it pruned.
 #
 # Keycloak records no creation time on a client, so age is measured from the first run that saw
@@ -109,13 +109,13 @@ if [ "${MODE}" = headroom ]; then
 fi
 
 # the slots are emptied rather than rendered: every client the template can produce is either a
-# literal entry or the brainzzz client, which the keep-set names outright
+# literal entry or a partner client (brainzzz, CDE), which the keep-set names outright
 KEEP="$(python3 -c '
 import json, re, sys
 t = open(sys.argv[1]).read().replace("${MCP_DCR_REGISTRATION_POLICIES}", "[]")
 t = re.sub(r"\$\{[A-Z0-9_]+\}", "", t)
 ids = {c["clientId"] for c in json.loads(t).get("clients", [])}
-ids |= {"brainzzz", "access-grants", "account", "account-console", "admin-cli", "broker",
+ids |= {"brainzzz", "cde-portal-dev", "cde-portal-prod", "access-grants", "account", "account-console", "admin-cli", "broker",
         "realm-management", "security-admin-console"}
 print(json.dumps(sorted(ids)))' "${ROOT_DIR}/keycloak/realm-genetics.json.template")"
 
