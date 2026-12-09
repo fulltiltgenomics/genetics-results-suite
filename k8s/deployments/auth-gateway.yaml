@@ -101,6 +101,21 @@ data:
         ""      $bearer_key;
         default $email;
       }
+      # A browser sends Sec-Fetch-Mode on every request and only a page load says "navigate".
+      # A fetch that is answered with the login redirect follows it on its own — Keycloak is on
+      # this host, so nothing stops it — and a page makes several at once, each starting a login
+      # for the same Keycloak session. Keycloak treats the parallel code redemptions as replay
+      # and drops the client from the session, so the login that did succeed fails its next
+      # refresh and the page starts over. Only a navigation can usefully log in, so only a
+      # navigation is redirected. A client that sends no such header is not a browser and keeps
+      # the redirect.
+      map $http_sec_fetch_mode $login_by_redirect {
+        default     1;
+        cors        0;
+        same-origin 0;
+        no-cors     0;
+        websocket   0;
+      }
       limit_conn_zone $api_client zone=api_conn:10m;
       limit_req_zone  $api_client zone=api_rate:10m rate=120r/m;
       limit_conn_status 429;
@@ -140,8 +155,14 @@ data:
           proxy_pass_request_body off;
         }
 
-        # redirect to Google login when unauthenticated
+        # unauthenticated: a navigation goes to the login, anything else is told to (see the
+        # map above). The header is how the frontend tells this 401 from a backend's own.
         location @oauth2_login {
+          if ($login_by_redirect = 0) {
+            add_header X-Login-Required 1 always;
+            add_header Cache-Control no-store always;
+            return 401;
+          }
           return 302 https://$host/oauth2/start?rd=$request_uri;
         }
 

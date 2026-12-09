@@ -31,11 +31,16 @@ class ServiceAlerts:
 
 # patterns stripped during message normalization for dedup
 _NORMALIZE_PATTERNS = [
-    re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}[.\d]*Z?"),  # ISO timestamps
+    # ISO timestamps, and the slash-dated form nginx and oauth2-proxy write
+    re.compile(r"\d{4}[-/]\d{2}[-/]\d{2}[T ]\d{2}:\d{2}:\d{2}[.\d]*Z?"),
     re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I),  # UUIDs
     re.compile(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"),  # IPv4 addresses
     re.compile(r"\b[0-9a-f]{16,}\b", re.I),  # long hex strings (trace/span IDs)
     re.compile(r"request[_-]?id[=: ]+\S+", re.I),  # request ID key-value pairs
+    re.compile(r"\b\d+#\d+: (?:\*\d+ )?"),  # nginx worker pid#tid and connection number
+    re.compile(r"\bexcess: [\d.]+"),  # nginx limit_req overshoot, different on every refusal
+    re.compile(r"\[\d+\](?= [A-Z]+:)"),  # postgres backend pid ahead of the level
+    re.compile(r"\b0x[0-9a-f]+\b", re.I),  # object addresses in python reprs
 ]
 
 # (container, message regex) pairs whose log entries should be dropped before alerting.

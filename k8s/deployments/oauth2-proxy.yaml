@@ -36,10 +36,9 @@ spec:
         - --cookie-samesite=lax
         # must stay below the realm's accessTokenLifespan (300s). Without it oauth2-proxy never
         # refreshes, so /oauth2/auth starts answering 401 one access-token lifetime after
-        # sign-in and the gateway 302s to /oauth2/start. A GET survives that invisibly — the
-        # Keycloak SSO session is still live, so the browser re-authenticates and retries — but
-        # a redirect strips a POST's body, so the chat message is discarded and the SSE fetch
-        # resolves against the landing page as a 200 text/html.
+        # sign-in. The gateway then sends a page load through /oauth2/start, which is invisible
+        # while the Keycloak SSO session is live, but answers every fetch with 401: the page
+        # reloads itself under a read, and a chat message being sent is lost.
         - --cookie-refresh=2m
         # re-issued with a fresh expiry on every refresh, so this is the longest gap between two
         # visits, not the session's total life. It must be at least the realm's
@@ -52,6 +51,11 @@ spec:
         # and oauth2-proxy sends none by default. So this must be rolled out BEFORE that policy
         # is applied on any cluster, or every browser login fails.
         - --code-challenge-method=S256
+        # the PKCE verifier lives in the CSRF cookie, and by default every login shares one
+        # cookie name: a second /oauth2/start before the first callback overwrites the verifier
+        # and the first code exchange fails ("Code mismatch"). Two tabs reopened after the
+        # session lapsed is enough. One cookie per login keeps them apart.
+        - --cookie-csrf-per-request=true
         ports:
         - containerPort: 4180
         env:

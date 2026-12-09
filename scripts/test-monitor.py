@@ -129,6 +129,44 @@ def test_check_is_read_only(tmp):
     check("mark_seen is idempotent", a.check() == [])
 
 
+def test_volatile_tokens_collapse(tmp):
+    """Repeats of one event differ only in tokens the source stamps per line."""
+    groups = {
+        "nginx": [
+            '2026/12/03 16:45:53 [error] 22#22: *230410 limiting requests, excess: 30.488 by zone '
+            '"api_rate", client: 35.191.161.110, server: , request: "POST /api/v1/x HTTP/1.1"',
+            '2026/12/03 16:45:54 [error] 23#23: *230417 limiting requests, excess: 30.204 by zone '
+            '"api_rate", client: 35.191.80.9, server: , request: "POST /api/v1/x HTTP/1.1"',
+        ],
+        "oauth2-proxy": [
+            "[2026/12/08 14:59:28] [oauthproxy.go:835] Error obtaining application redirect: bad",
+            "[2026/12/08 15:01:30] [oauthproxy.go:835] Error obtaining application redirect: bad",
+        ],
+        "postgres": [
+            '2026-12-08 15:45:07.727 UTC [34730] ERROR:  duplicate key value violates "pk3"',
+            '2026-12-08 15:47:07.540 UTC [36990] ERROR:  duplicate key value violates "pk3"',
+        ],
+        "chat-backend": [
+            "WARNING: cannot identify image file <_io.BytesIO object at 0x7f94600f44a0>",
+            "WARNING: cannot identify image file <_io.BytesIO object at 0x7f9460112b60>",
+        ],
+    }
+    os.environ.update(GCP_PROJECT="p", MONITOR_DB_PATH=os.path.join(tmp, "volatile.db"))
+    _LoggingClient.entries = [_Entry(c, m) for c, msgs in groups.items() for m in msgs]
+    got = {s.service: [e.count for e in s.alerts] for s in alerter.LogAlerter().check()}
+    for container in groups:
+        check(f"{container}: two repeats are one alert", got.get(container) == [2], str(got.get(container)))
+
+    # the request line is what tells one rate-limited route from another, so it must survive
+    _LoggingClient.entries = [
+        _Entry("nginx", groups["nginx"][0]),
+        _Entry("nginx", groups["nginx"][0].replace("/api/v1/x", "/api/v1/y")),
+    ]
+    os.environ["MONITOR_DB_PATH"] = os.path.join(tmp, "volatile2.db")
+    got = [e.count for s in alerter.LogAlerter().check() for e in s.alerts]
+    check("different request lines stay separate alerts", got == [1, 1], str(got))
+
+
 def test_views(tmp):
     with open(os.path.join(ROOT, "configs", "datasets.yaml")) as fh:
         config = yaml.safe_load(fh)
@@ -259,6 +297,7 @@ def main_():
     with tempfile.TemporaryDirectory() as tmp:
         test_views(tmp)
         test_check_is_read_only(tmp)
+        test_volatile_tokens_collapse(tmp)
         test_delivery(tmp)
 
     print(f"\n{checks.CHECKS - len(checks.FAILURES)}/{checks.CHECKS} passed")
