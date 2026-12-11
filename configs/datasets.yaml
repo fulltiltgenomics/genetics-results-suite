@@ -2802,7 +2802,7 @@ tables:
       alt: "Alternative allele"
       variant: "Variant identifier as chr:pos:ref:alt. Same format as the variant column in the association views, so it joins directly"
       rsids: "dbSNP rsIDs, comma-separated when there are several"
-      filters: "gnomAD site filters that failed, comma-separated; an empty string when the site passed"
+      filters: "gnomAD site filters that failed, comma-separated; NULL when the site passed"
       AN: "Total allele number in the source the row was taken from"
       AF: "Alternative allele frequency across all genetic ancestry groups. This is the alt allele frequency, not the minor allele frequency"
       AF_afr: "Alternative allele frequency, African/African American"
