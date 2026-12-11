@@ -117,14 +117,16 @@ require_kube_context \
     name. Proceeding, because you named the target; stop here if you did not mean this." \
   "      registry  = ${REGISTRY}"
 
-declare -A IMAGE_MAP=(
-  [frontend]=genetics-results-browser
-  [bff]=genetics-results-browser-bff
-  [results-api]=genetics-results-api
-  [chat-backend]=genetics-mcp-server
-  [mcp-server]=genetics-mcp-server
-  [db-api]=genetics-results-db
-  [rag-service]=genetics-rag-service
+# service=image pairs. An indexed array, not `declare -A`: stock macOS bash is 3.2, which
+# has no associative arrays.
+IMAGE_MAP=(
+  frontend=genetics-results-browser
+  bff=genetics-results-browser-bff
+  results-api=genetics-results-api
+  chat-backend=genetics-mcp-server
+  mcp-server=genetics-mcp-server
+  db-api=genetics-results-db
+  rag-service=genetics-rag-service
   # The image repo and the container are both literally `sandbox`, so CONTAINER_NAME below
   # resolves with no special-casing. Two things make this workload unlike the others, both
   # accommodated rather than special-cased: its Deployment is `strategy: Recreate` with
@@ -135,30 +137,37 @@ declare -A IMAGE_MAP=(
   # probe's 5s + 10s. And it is GATED: deploy.sh applies sandbox.yaml only when ENABLE_SANDBOX
   # is on, so on most clusters there is nothing to roll; the existence check below says so in
   # words instead of letting kubectl emit a bare NotFound.
-  [sandbox]=sandbox
+  sandbox=sandbox
   # Also gated (deploy.sh applies keycloak.yaml only when ENABLE_KEYCLOAK is true), and the
   # existence check below says so when it is off. It is here because the reason it used to be
   # excluded did not survive being stated: "built from THIS repo's working tree rather than a
   # cloned sibling" is true of `sandbox` and `monitor` too, so it never discriminated — and
   # keycloak is a Deployment named `keycloak`, whose container is named `keycloak`, running
   # ${REGISTRY}/keycloak:latest, which is exactly the shape this script handles.
-  [keycloak]=keycloak
+  keycloak=keycloak
   # Same shape again, and the same reasoning: the image repo, the Deployment and the container
   # are all `url-fetcher`, so CONTAINER_NAME resolves with no special-casing, and "built from
   # this repo's working tree" is not a discriminator. It is ungated — deploy.sh applies
   # url-fetcher.yaml unconditionally — so unlike sandbox and keycloak it is always there to
   # roll. Without an entry here a security-critical image had no single-service update path and
   # every fix to it needed a full deploy.sh.
-  [url-fetcher]=url-fetcher
+  url-fetcher=url-fetcher
 )
 # `monitor` is the one deliberate absence, for a reason that does discriminate: it is a CronJob,
 # so `kubectl set image deployment/monitor` cannot address it at all. Update it with deploy.sh.
 
-IMAGE="${IMAGE_MAP[$SERVICE]:-}"
+IMAGE=""
+KNOWN_SERVICES=""
+for pair in "${IMAGE_MAP[@]}"; do
+  KNOWN_SERVICES="${KNOWN_SERVICES}${pair%%=*} "
+  if [ "${pair%%=*}" = "${SERVICE}" ]; then
+    IMAGE="${pair#*=}"
+  fi
+done
 
 if [ -z "${IMAGE}" ]; then
   echo "Unknown service: ${SERVICE}"
-  echo "Available services: ${!IMAGE_MAP[*]}"
+  echo "Available services: ${KNOWN_SERVICES}"
   exit 1
 fi
 

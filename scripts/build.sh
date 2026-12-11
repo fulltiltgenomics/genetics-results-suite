@@ -161,36 +161,40 @@ if [ "${SERVICE}" = "cellxgene" ]; then
   exit 0
 fi
 
-# service → image name
-declare -A IMAGE_MAP=(
-  [frontend]=genetics-results-browser
-  [bff]=genetics-results-browser-bff
-  [results-api]=genetics-results-api
-  [chat-backend]=genetics-mcp-server
-  [mcp-server]=genetics-mcp-server
-  [db-api]=genetics-results-db
-  [rag-service]=genetics-rag-service
+# service=image pairs. An indexed array, not `declare -A`: stock macOS bash is 3.2, which
+# has no associative arrays.
+IMAGE_MAP=(
+  frontend=genetics-results-browser
+  bff=genetics-results-browser-bff
+  results-api=genetics-results-api
+  chat-backend=genetics-mcp-server
+  mcp-server=genetics-mcp-server
+  db-api=genetics-results-db
+  rag-service=genetics-rag-service
 )
 
-IMAGE="${IMAGE_MAP[$SERVICE]:-}"
+IMAGE=""
+KNOWN_SERVICES=""
+for pair in "${IMAGE_MAP[@]}"; do
+  KNOWN_SERVICES="${KNOWN_SERVICES}${pair%%=*} "
+  if [ "${pair%%=*}" = "${SERVICE}" ]; then
+    IMAGE="${pair#*=}"
+  fi
+done
 if [ -z "${IMAGE}" ]; then
   echo "Unknown service: ${SERVICE}"
-  echo "Available services: ${!IMAGE_MAP[*]} sandbox url-fetcher cellxgene"
+  echo "Available services: ${KNOWN_SERVICES}sandbox url-fetcher cellxgene"
   exit 1
 fi
 
 # branch overrides (same env vars as build-all.sh)
-declare -A BRANCH_MAP=(
-  [frontend]="${FRONTEND_BRANCH:-master}"
-  [bff]="${FRONTEND_BRANCH:-master}"
-  [results-api]="${RESULTS_API_BRANCH:-master}"
-  [chat-backend]="${MCP_SERVER_BRANCH:-master}"
-  [mcp-server]="${MCP_SERVER_BRANCH:-master}"
-  [db-api]="${DB_API_BRANCH:-master}"
-  [rag-service]="${RAG_SERVICE_BRANCH:-deploy_jk}"
-)
-
-BRANCH="${BRANCH_MAP[$SERVICE]}"
+case "${SERVICE}" in
+  frontend|bff)            BRANCH="${FRONTEND_BRANCH:-master}" ;;
+  results-api)             BRANCH="${RESULTS_API_BRANCH:-master}" ;;
+  chat-backend|mcp-server) BRANCH="${MCP_SERVER_BRANCH:-master}" ;;
+  db-api)                  BRANCH="${DB_API_BRANCH:-master}" ;;
+  rag-service)             BRANCH="${RAG_SERVICE_BRANCH:-deploy_jk}" ;;
+esac
 
 # clone
 WORK_DIR=$(mktemp -d)
@@ -234,7 +238,9 @@ esac
 echo "=== Building ${IMAGE} (tag: ${TAG}) ==="
 # registry layer cache, same flags build-all.sh uses — see set_build_cache_args in lib/env.sh
 set_build_cache_args "${IMAGE}"
-docker build "${BUILD_CACHE_ARGS[@]}" "${BUILD_ARGS[@]}" \
+# BUILD_ARGS is empty for most services, and bash before 4.4 treats expanding an empty array
+# as an unbound variable under `set -u`
+docker build "${BUILD_CACHE_ARGS[@]}" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} \
   -t "${REGISTRY}/${IMAGE}:${TAG}" \
   -t "${REGISTRY}/${IMAGE}:latest" \
   "${WORK_DIR}/${REPO}"

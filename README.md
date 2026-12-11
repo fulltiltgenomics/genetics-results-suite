@@ -52,6 +52,15 @@ Internal only (ClusterIP + NetworkPolicy):
 - [gcloud CLI](https://cloud.google.com/sdk/docs/install) authenticated to your GCP project
 - [kubectl](https://kubernetes.io/docs/tasks/tools/)
 - [Docker](https://docs.docker.com/get-docker/)
+- `python3` with PyYAML (`pip install pyyaml`), `envsubst` and `openssl`. `deploy.sh` parses
+  manifests with PyYAML before it applies anything and stops when it is missing.
+
+**Building on Apple Silicon.** The cluster nodes are x86-64 and the build scripts pass no
+`--platform`, so export `DOCKER_DEFAULT_PLATFORM=linux/amd64` before building. The `sandbox`
+image does not build under emulation (reported, not reproduced here: Polars uses CPU
+instructions Rosetta does not emulate, and under qemu the build runs out of memory). Build it
+on an x86-64 host, or set `ENABLE_SANDBOX=false` in `.env.<env>` to run the deployment
+without the sandbox (see [4. Build and push Docker images](#4-build-and-push-docker-images)).
 
 Set these environment variables (used in examples below):
 ```bash
@@ -306,7 +315,9 @@ Create Google OAuth credentials for the Keycloak broker, which is on by default 
 talks to Keycloak, and the Google client belongs to Keycloak):
 
 1. Go to [APIs & Services > Credentials](https://console.cloud.google.com/apis/credentials?project=$GCP_PROJECT)
-2. Create an **OAuth client ID** (Web application)
+2. Create an **OAuth client ID** (Web application). This needs the
+   `clientauthconfig.clients.create` permission, which `roles/oauthconfig.editor` (OAuth
+   Config Editor) carries, and it can only be done in the console.
 3. Add authorized JavaScript origin(s): `https://your-domain.example.com`
 4. Add authorized redirect URI(s): `https://your-domain.example.com/auth/realms/genetics/broker/google/endpoint`
 
@@ -428,6 +439,11 @@ Build and push images:
 ```bash
 ./scripts/build-all.sh
 ```
+
+`build-all.sh` builds the `sandbox` image for every deployment, whether or not the deployment
+runs it, and a failed image build aborts the script. An explicit `ENABLE_SANDBOX=false`, in
+the environment or in `.env.<env>`, skips that one image; `deploy.sh` reads the same variable
+and then does not apply the sandbox manifest.
 
 #### Layer cache
 

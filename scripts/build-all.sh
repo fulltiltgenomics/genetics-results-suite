@@ -200,7 +200,16 @@ build_and_push url-fetcher "${FETCHER_DIR}" "${TAG}"
 # /genetics/schema says "PLACEHOLDER — not the real schema documentation" degrades
 # silently. Failures are caught here so a suite build skips rather than fails, as it does
 # for the SDK.
-if [ -d "${MCP_DIR}/src/genetics_mcp_server/sdk" ]; then
+#
+# An explicit ENABLE_SANDBOX=false (environment or .env.<env>) skips the build outright: the
+# image cannot be built on every host — under emulation on Apple Silicon it fails — and a
+# failed docker build would otherwise abort this script. Only the explicit value does it; a
+# deployment that merely has no sandbox pool still builds the image.
+if [ "${ENABLE_SANDBOX:-}" = "false" ]; then
+  SANDBOX_SKIPPED="ENABLE_SANDBOX=false was set explicitly"
+  echo ""
+  echo "!!! SKIPPING sandbox: ${SANDBOX_SKIPPED}. Every other image was built."
+elif [ -d "${MCP_DIR}/src/genetics_mcp_server/sdk" ]; then
   rm -rf "${SANDBOX_DIR}/.sdk-src"
   mkdir -p "${SANDBOX_DIR}/.sdk-src"
   cp "${MCP_DIR}/pyproject.toml" "${MCP_DIR}/README.md" "${SANDBOX_DIR}/.sdk-src/"
@@ -295,8 +304,8 @@ if [ -z "${SANDBOX_SKIPPED}" ]; then
   exit 0
 fi
 
-# THE SUMMARY LINE MUST NOT LIE. The sandbox skips above are deliberate guards (an image with
-# no SDK, placeholder schema docs or no verified gene-set bundle is not shippable)
+# THE SUMMARY LINE MUST NOT LIE. The sandbox skips above are deliberate (an opt-out, or a guard:
+# an image with no SDK, placeholder schema docs or no verified gene-set bundle is not shippable)
 # and they stay non-fatal for a suite build that does not deploy the sandbox. What was wrong is
 # that the skip was a warning in the middle of a long build log and the script still signed off
 # with "All images built and pushed." That was survivable only while deploy.sh refused to apply
