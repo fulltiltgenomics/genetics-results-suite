@@ -102,7 +102,8 @@ python_lane() {
     note ""
     note "--- ${repo}: pytest ${marker[*]:-(repo default)}"
     local out rc
-    out="$(cd "$dir" && "$py" -m pytest -q "${marker[@]}" 2>&1)"; rc=$?
+    # bash before 4.4 treats expanding an empty array as unbound under `set -u`
+    out="$(cd "$dir" && "$py" -m pytest -q ${marker[@]+"${marker[@]}"} 2>&1)"; rc=$?
     report_pytest "$repo" "pytest ${marker[*]:-(repo default)}" "$rc" "$out"
     return 0
 }
@@ -137,7 +138,11 @@ node_lane() {
 
 echo "=== Sibling gates (each repo's own lane; the suite's own gates are build-all.sh's)"
 
-mapfile -t REPOS < <(python3 "$SIBLINGS_PY" --json | python3 -c '
+# a read loop, not `mapfile`: stock macOS bash is 3.2, which does not have it
+REPOS=()
+while IFS= read -r repo; do
+    REPOS+=("$repo")
+done < <(python3 "$SIBLINGS_PY" --json | python3 -c '
 import json,sys
 for r in json.load(sys.stdin):
     if r != "genetics-results-suite":
