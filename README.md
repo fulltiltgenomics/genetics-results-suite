@@ -115,7 +115,7 @@ DEPLOY_ENV=daly-staging ./scripts/deploy.sh
 Three lines of `.env.<env>` shape the chat surface a deployment's users get, and they act at
 different times: `DEFAULT_TOOL_PROFILE` is rendered into chat-backend by `deploy.sh`, while
 `SHOW_TOOLS_CONTROL=false` (the Tools row in the chat options) and `SHOW_TOOLS_BUTTON=false` (the
-Tools button in the chat header) are baked into the frontend image by `build.sh`/`build-all.sh`
+Tools entry in the "Help and data" menu) are baked into the frontend image by `build.sh`/`build-all.sh`
 (`--build-arg SHOW_TOOLS_CONTROL` / `SHOW_TOOLS_BUTTON`), so they need a build, not only a
 deploy. All three are documented per deployment in `docs/environments.md`. Tools are also
 withdrawn per deployment by flags that are not `.env` lines; `docs/chat-tool-reference.md`
@@ -1062,7 +1062,7 @@ and the default-IdP redirect (`KEYCLOAK_DEFAULT_IDP`) are reconciled the same wa
 and `ACCESS_GRANT_EXPIRES_AT` (ISO 8601 with offset) plus the `SMTP_*`/`ACCESS_GRANT_EMAIL_*`
 knobs in the deployment's `.env`, put the e-mail body in `k8s/configs/access-grant-email.yaml`, run
 `scripts/keycloak-register-access-grants-client.sh` once where the broker is enabled, and deploy.
-Admins then get a button of that label in the chat header: entering an address grants it until
+Admins then get an entry of that label in the "Help and data" menu: entering an address grants it until
 the deadline, mails the person, and the grant propagates to oauth2-proxy and Keycloak on its own
 (`docs/project-spec.md`, "Runtime access grants"). Per-user API keys of a granted address stop
 working when the grant does. Unset the label to remove the button.
