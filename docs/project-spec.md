@@ -3724,7 +3724,7 @@ themselves. The pieces span three repos:
 |-------|------|-------|
 | Analyzer + SQLite cache + shared time-series aggregation + admin API | `../genetics-mcp-server` | `scripts/analyze_conversations.py`, `scripts/analysis_timeseries.py`, `db/chat_history_db.py`, `routers/admin.py` |
 | Nightly CronJob (this repo) | `genetics-results-suite` | `k8s/deployments/analyze-conversations-cronjob.yaml` |
-| Admin UI (Conversations columns, Usage tab, Quality plots) | `../genetics-results-browser` | `src/features/admin/AdminPage.tsx`, `adminApi.ts` |
+| Admin UI (Conversations columns, Cost and usage tab, Quality plots) | `../genetics-results-browser` | `src/features/admin/AdminPage.tsx`, `adminApi.ts` |
 
 ### SQLite analysis cache
 
@@ -3808,8 +3808,9 @@ the analysis through the chat backend's admin API:
   listing the issue categories), LLM rating (1-5 or `NA` for unrated), and a
   successful / neutral / unsuccessful icon. A USD column between Messages and Created shows
   the conversation's recorded list-price cost, a dash when no turn is attributed to it.
-- **Usage tab** (after Conversations) shows LLM spend: a week / month / year toggle (week by
-  default), one Chart.js line of USD per day, and under it a sortable, filterable table
+- **Cost and usage tab** (after Conversations) shows LLM spend: a week / month / year toggle (week
+  by default), USD per day with its trailing 7-day average dashed (`usageCharts.ts`, shared with
+  the Conversations tab's plot), and under it a sortable, filterable table
   (`UsageTable.tsx`, the same material-react-table setup as the Conversations table) with one
   row per user — username only, full address on hover — giving conversations opened in the
   window, mean and max messages per conversation, USD, and mean and max USD per conversation,
