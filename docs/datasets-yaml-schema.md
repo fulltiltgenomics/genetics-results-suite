@@ -484,6 +484,7 @@ dataset never mentions them.
 | `mpra` | Measured cis-regulatory allelic activity from a massively parallel reporter assay (MPRA) |
 | `hla` | Classical HLA allele associations (association unit is an imputed HLA allele, not a variant) |
 | `rcnv` | Rare-CNV dosage sensitivity: gene-level pHaplo/pTriplo scores, the per-phenotype DEL/DUP gene association statistics they were derived from, the disease-associated CNV segments of the same study, and its genome-wide sliding-window associations |
+| `regulatory_elements` | Biosample-resolved regulatory element annotation keyed on an element registry rather than on a trait: element class and per-biosample activity, predicted enhancer-gene links, TF ChIP-seq binding and motif sites (ENCODE4). No trait and no association statistic |
 | `gene_disease` | Gene-disease associations |
 | `gene_constraint` | Gene-level mutational constraint (gnomAD LOEUF, pLI, missense and synonymous Z): one row per gene, no trait and no coordinates |
 | `trait_embedding` | Sentence embeddings of the served trait names (one vector per distinct name, plus the model that made them): an index derived from the other datasets' phenotype metadata, not a source of results |
@@ -521,7 +522,7 @@ they join to the rest of the schema on gene identifiers only.
 | `binary` | Case/control phenotypes |
 | `quantitative` | Continuous phenotypes |
 | `mixed` | Both binary and quantitative |
-| `null` | Non-association data (expression, chromatin_peaks, open_chromatin, variant_effect, mpra, gene_disease, gene_constraint, trait_embedding) |
+| `null` | Non-association data (expression, chromatin_peaks, open_chromatin, variant_effect, mpra, regulatory_elements, gene_disease, gene_constraint, trait_embedding) |
 
 ### Profile differences
 

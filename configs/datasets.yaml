@@ -306,6 +306,16 @@ resources:
     aliases: ["rCNV2", "Collins 2022", "pHaplo", "pTriplo", "dosage sensitivity",
               "haploinsufficiency", "triplosensitivity"]
 
+  encode:
+    label: "ENCODE regulatory elements"
+    description: >-
+      ENCODE4 regulatory annotation of GRCh38: the candidate cis-regulatory element (cCRE)
+      registry V4 with per-biosample activity, ENCODE-rE2G thresholded enhancer-gene
+      predictions mapped onto cCREs, TF ChIP-seq representative peaks, and JASPAR 2026 motif
+      sites kept only inside ChIP-seq peaks of the same factor.
+    aliases: ["ENCODE", "ENCODE4", "SCREEN", "cCRE", "rE2G", "ENCODE-rE2G",
+              "enhancer-gene links", "TF ChIP-seq", "JASPAR"]
+
 # ---------------------------------------------------------------------------
 # Tables: profile-independent BigQuery view metadata
 # Used by db-api for _TABLE_DESCRIPTIONS, _COLUMN_DESCRIPTIONS,
@@ -1525,7 +1535,7 @@ tables:
       cell_ontology_id: "Cell Ontology (CL) identifier where available"
       uberon_id: "UBERON anatomy identifier where available"
       target_gene: >-
-        Linked target gene symbol(s), comma-separated, for cCRE->gene links. Only
+        Linked target gene symbol(s), comma-separated, for element-to-gene links. Only
         li_brain_atac rows carry any; NULL on every other resource, whose gene links are
         not loaded. For peak-to-gene links use peak_to_gene_v.
       target_gene_id: "Linked target Ensembl gene ID. NULL on every row: no loaded resource supplies ids"
@@ -3885,6 +3895,324 @@ tables:
           WHERE chr = 7 AND pos BETWEEN 140719327 AND 140924929 AND gene_name = 'BRAF'
           GROUP BY accession, aa_pos, aa_ref
           ORDER BY aa_pos
+
+  ccre_v:
+    exposed: true
+    profiles: [daly]
+    partition_column: chr
+    clustering_columns: [ccre_start]
+    resource_derivation:
+      mode: none
+      reason: >-
+        single-source release: the view has no `resource` column and no `dataset`
+        discriminator for a CASE to switch on
+    dataset_cross_check:
+      excluded_reason: >-
+        ENCODE annotation has no `dataset` column; its biosamples are ENCODE annotation sets
+        listed in encode_biosamples_v, not registry entries
+    summary: "ENCODE cCRE registry V4: element class, per-biosample activity, TF ChIP-seq binding"
+    description: >-
+      One row per ENCODE4 candidate cis-regulatory element (cCRE, registry V4, GRCh38): its
+      biosample-agnostic class, the biosamples it is active in (activity) and the
+      transcription factors whose ChIP-seq peaks overlap it (tfs). Class and activity are
+      MEASURED (DNase, H3K4me3, H3K27ac, CTCF signal); tfs is MEASURED ChIP-seq binding.
+      Coordinates are 0-based half-open BED: a 1-based variant position p is inside when
+      ccre_start < p AND p <= ccre_end. cCREs are at most 350 bp wide, so bound the
+      clustering key as well: ccre_start BETWEEN p - 350 AND p. Look a variant up with
+      150 bp padding (ccre_start - 150 < p AND p <= ccre_end + 150, ccre_start BETWEEN
+      p - 500 AND p + 150): unpadded, a cCRE captures only about two thirds of the
+      fine-mapped variants that sit in an rE2G-linked element, padded by 150 bp over nine
+      in ten. ALWAYS give a chr literal and name columns rather than SELECT *: the two
+      arrays are almost all of the table's bytes, and a query that reads only class or
+      tfs is not billed for activity. Join activity to encode_biosamples_v on biosample_id
+      and group by biosample_term or organ — a biosample_id is an annotation set, not a
+      cell type. Predicted enhancer-gene links for these elements are in
+      ccre_gene_links_v; motif sites inside them in tf_motif_sites_v (on ccre_id).
+    columns:
+      chr: "Chromosome (X=23, Y=24). Partition column — always filter on it"
+      ccre_start: "Element start, 0-based (BED). A 1-based position p is inside when ccre_start < p AND p <= ccre_end; clustering key, so bound it (elements are at most 350 bp wide)"
+      ccre_end: "Element end, exclusive (BED half-open)"
+      ccre_id: "ENCODE cCRE accession (EH38E...), stable across registry releases; joins ccre_gene_links_v and tf_motif_sites_v"
+      class: "Registry (biosample-agnostic) class: dELS (distal enhancer-like), pELS (proximal enhancer-like), PLS (promoter-like), CA, CA-CTCF, CA-H3K4me3, CA-TF or TF"
+      n_active_biosamples: "Entries in activity. Filter on this rather than ARRAY_LENGTH(activity), which reads the array"
+      activity: >-
+        Biosamples where the element is anything but Unclassified / Low-DNase; empty when
+        none. biosample_id joins encode_biosamples_v (layer 'cCRE'). class here is NOT the
+        registry vocabulary: Full-classification biosamples use dELS, pELS, PLS, CA-CTCF,
+        CA-H3K4me3, CA-TF and CA-only, and never a High-* label. Partial-classification
+        biosamples, which lack some of the histone / CTCF assays, use whichever of those
+        classes their assays allow (dELS, pELS, PLS and the CA-* classes all occur there)
+        plus High-H3K27ac, High-H3K4me3, High-CTCF and comma-joined High-* combinations, so
+        do not drop Partial biosamples from an enhancer question. No biosample uses bare CA
+        or TF. Which labels a biosample
+        can receive depends on its assays (encode_biosamples_v.classification_completeness),
+        so the absence of an enhancer class there is not evidence the element is inactive.
+        An element missing from the array for a listed cCRE-layer biosample is
+        Unclassified or Low-DNase there, not unmeasured
+      n_tfs: "Entries in tfs"
+      tfs: >-
+        Transcription factors whose ENCODE TF ChIP-seq representative peak overlaps the
+        element (measured binding); empty when none. n_biosamples_bound / n_biosamples_tested
+        count distinct ENCODE biosample TERMS (donors of one term count once), and
+        n_biosamples_tested is constant per factor. Most factors were assayed in a single
+        term, so bound in 1 of 1 is the common case and is NOT ubiquity. A factor absent
+        from tfs may simply not have been assayed in a relevant cell type. The terms are
+        not encode_biosamples_v rows and cannot be joined to it
+    column_types:
+      chr: INT64
+      ccre_start: INT64
+      ccre_end: INT64
+      ccre_id: STRING
+      class: STRING
+      n_active_biosamples: INT64
+      activity: ARRAY<STRUCT<biosample_id INT64, class STRING>>
+      n_tfs: INT64
+      tfs: ARRAY<STRUCT<tf STRING, n_biosamples_bound INT64, n_biosamples_tested INT64>>
+    examples:
+      - description: "cCREs at a variant (1-based position 44294411 on chr21), padded by 150 bp; distance_bp is 0 when the variant is inside the element"
+        sql: |-
+          SELECT ccre_id, ccre_start, ccre_end, class, n_active_biosamples, n_tfs,
+                 GREATEST(ccre_start + 1 - 44294411, 44294411 - ccre_end, 0) AS distance_bp
+          FROM ccre_v
+          WHERE chr = 21
+            AND ccre_start BETWEEN 44294411 - 500 AND 44294411 + 150
+            AND ccre_start - 150 < 44294411 AND 44294411 <= ccre_end + 150
+          ORDER BY distance_bp
+      - description: "Transcription factors bound at a cCRE, with how many of the assayed biosample terms bind it"
+        sql: |-
+          SELECT c.ccre_id, c.class, t.tf, t.n_biosamples_bound, t.n_biosamples_tested
+          FROM ccre_v c, UNNEST(c.tfs) t
+          WHERE c.chr = 21 AND c.ccre_id = 'EH38E3462436'
+          ORDER BY t.n_biosamples_bound DESC, t.tf
+      - description: "Activity of a cCRE by organ: UNNEST activity and join encode_biosamples_v"
+        sql: |-
+          SELECT b.organ, a.class, COUNT(*) AS n_biosamples
+          FROM ccre_v c, UNNEST(c.activity) a
+          JOIN encode_biosamples_v b ON b.biosample_id = a.biosample_id
+          WHERE c.chr = 21 AND c.ccre_id = 'EH38E3462436'
+          GROUP BY b.organ, a.class
+          ORDER BY n_biosamples DESC
+    categorical_columns:
+      class: null
+
+  ccre_gene_links_v:
+    exposed: true
+    profiles: [daly]
+    partition_column: chr
+    clustering_columns: [symbol, ccre_start]
+    resource_derivation:
+      mode: none
+      reason: >-
+        single-source release: the view has no `resource` column and no `dataset`
+        discriminator for a CASE to switch on
+    dataset_cross_check:
+      excluded_reason: >-
+        ENCODE annotation has no `dataset` column; its biosamples are ENCODE annotation sets
+        listed in encode_biosamples_v, not registry entries
+    summary: "ENCODE-rE2G predicted enhancer-gene links per cCRE and gene, over biosamples"
+    description: >-
+      One row per (cCRE, target gene): ENCODE-rE2G thresholded enhancer-gene PREDICTIONS
+      (a model, not a measurement), mapped from each rE2G element onto the cCREs it overlaps
+      and aggregated over every rE2G biosample set; n_biosamples and the biosamples array say
+      in which. Only elements overlapping a cCRE are represented, and there are no chrY rows.
+      A biosample absent from biosamples either did not predict the link or was not assayed;
+      encode_biosamples_v (layer 'rE2G') lists the ones that were. is_self_promoter links
+      are the gene's own promoter, not enhancer evidence — exclude them when the question is
+      which genes an enhancer regulates. Coordinates are the cCRE's, 0-based half-open BED
+      as in ccre_v (pad a variant lookup by 150 bp the same way). ALWAYS give a chr literal,
+      or at least name columns: the biosamples array is nearly all of the table's bytes, so
+      symbol = ... with SELECT * and no chr scans several GB. A gene lookup that names its
+      columns is cheap even without chr because it does not read the biosamples array;
+      clustering by symbol does not lower the dry-run estimate the scan cap is checked
+      against.
+    columns:
+      chr: "Chromosome (X=23). Partition column — always filter on it"
+      ccre_start: "cCRE start, 0-based (BED, as in ccre_v); 1-based p is inside when ccre_start < p AND p <= ccre_end"
+      ccre_end: "cCRE end, exclusive (BED half-open)"
+      ccre_id: "ENCODE cCRE accession (EH38E...); joins ccre_v"
+      symbol: "Target gene symbol as rE2G names it; clustering key"
+      ensembl_gene_id: "Target gene Ensembl ID without version; NULL when the symbol does not map to one"
+      gene_tss: "Target gene TSS used by rE2G (GRCh38) as a BED coordinate of the gene's 5' end: on the + strand the 0-based TSS (1-based TSS - 1), on the - strand the 1-based TSS; NULL with ensembl_gene_id"
+      distance_to_tss: "Non-negative bp from the cCRE to gene_tss: ccre_start - gene_tss when gene_tss < ccre_start, gene_tss - ccre_end + 1 when gene_tss >= ccre_end, 0 when ccre_start <= gene_tss < ccre_end; NULL with gene_tss"
+      is_self_promoter: "TRUE when ANY contributing prediction linked the element as the gene's own promoter. Not enhancer evidence: filter NOT is_self_promoter for enhancer-gene questions"
+      is_nearest_gene: "The target is the gene whose TSS is nearest the cCRE among the TSSs in rE2G's own gene list, which includes lncRNAs; NULL with gene_tss. FALSE can mean a lncRNA TSS is nearer, so it is not the same as 'a protein-coding nearest-gene rule would miss this link'"
+      n_biosamples: "Entries in biosamples: in how many rE2G biosample sets the link passes the threshold"
+      max_score: "Largest rE2G score over biosamples"
+      biosamples: >-
+        Biosample sets with a thresholded rE2G link of this cCRE to this gene. biosample_id
+        joins encode_biosamples_v (layer 'rE2G'); score is the rE2G score (above the model's
+        threshold); abc_score is the ABC score of the same prediction that supplied the
+        score, an input feature of rE2G rather than an independent call, NULL when the file
+        gives none
+    column_types:
+      chr: INT64
+      ccre_start: INT64
+      ccre_end: INT64
+      ccre_id: STRING
+      symbol: STRING
+      ensembl_gene_id: STRING
+      gene_tss: INT64
+      distance_to_tss: INT64
+      is_self_promoter: BOOL
+      is_nearest_gene: BOOL
+      n_biosamples: INT64
+      max_score: FLOAT64
+      biosamples: ARRAY<STRUCT<biosample_id INT64, score FLOAT64, abc_score FLOAT64>>
+    examples:
+      - description: "Genes a cCRE is predicted to regulate, excluding self-promoter links"
+        sql: |-
+          SELECT symbol, ensembl_gene_id, distance_to_tss, is_nearest_gene, n_biosamples, max_score
+          FROM ccre_gene_links_v
+          WHERE chr = 21 AND ccre_id = 'EH38E3462436' AND NOT is_self_promoter
+          ORDER BY n_biosamples DESC
+      - description: "cCREs predicted to regulate a gene. Name the columns: SELECT * here would read the biosamples array of every partition"
+        sql: |-
+          SELECT chr, ccre_start, ccre_end, ccre_id, distance_to_tss, is_self_promoter,
+                 n_biosamples, max_score
+          FROM ccre_gene_links_v
+          WHERE symbol = 'APP' AND NOT is_self_promoter
+          ORDER BY n_biosamples DESC
+          LIMIT 50
+      - description: "In which organs a link is predicted: UNNEST biosamples, join encode_biosamples_v, keep one organ (organ is a semicolon-separated list). One rE2G element can map onto neighbouring cCREs, so a biosample repeats across rows with different ccre_id; count biosamples with COUNT(DISTINCT s.biosample_id), not COUNT(*)"
+        sql: |-
+          SELECT l.ccre_id, b.biosample_term, b.classification, s.score, s.abc_score
+          FROM ccre_gene_links_v l, UNNEST(l.biosamples) s
+          JOIN encode_biosamples_v b ON b.biosample_id = s.biosample_id
+          WHERE l.chr = 21 AND l.symbol = 'APP' AND NOT l.is_self_promoter
+            AND 'brain' IN UNNEST(SPLIT(b.organ, ';'))
+          ORDER BY s.score DESC
+          LIMIT 50
+      - description: "Fine-mapped FinnGen GWAS variants on one chromosome in (150 bp padded) cCREs linked to a gene that is not the nearest TSS in rE2G's gene list (which includes lncRNAs, so a protein-coding nearest-gene rule may still pick some of these genes)"
+        sql: |-
+          SELECT cs.trait, cs.variant, cs.pip, l.ccre_id, l.symbol, l.n_biosamples, l.max_score
+          FROM credible_sets_v cs
+          JOIN ccre_gene_links_v l
+            ON l.chr = cs.chr AND l.ccre_start - 150 < cs.pos AND cs.pos <= l.ccre_end + 150
+          WHERE cs.chr = 21 AND l.chr = 21 AND cs.resource = 'finngen' AND cs.data_type = 'GWAS'
+            AND cs.pip >= 0.5
+            AND NOT l.is_self_promoter AND l.is_nearest_gene = FALSE
+          ORDER BY cs.pip DESC, l.max_score DESC
+          LIMIT 100
+
+  encode_biosamples_v:
+    exposed: true
+    profiles: [daly]
+    clustering_columns: [biosample_id]
+    resource_derivation:
+      mode: none
+      reason: >-
+        single-source release: the view has no `resource` column and no `dataset`
+        discriminator for a CASE to switch on
+    dataset_cross_check:
+      excluded_reason: >-
+        ENCODE annotation has no `dataset` column; its rows are ENCODE annotation sets, not
+        registry entries
+    summary: "ENCODE annotation sets (biosamples) behind ccre_v.activity and ccre_gene_links_v.biosamples"
+    description: >-
+      One row per ENCODE annotation set per layer: layer 'cCRE' rows are the biosamples
+      behind ccre_v.activity, layer 'rE2G' rows those behind ccre_gene_links_v.biosamples.
+      biosample_id is release-local and unique over the whole table, so a join from either
+      array needs no layer filter. A biosample_id is an annotation SET, not a cell type:
+      several sets can share one biosample_term (donors, treatments), so aggregate by
+      biosample_term, classification or organ. Counting a layer's rows here gives the
+      denominator for n_active_biosamples / n_biosamples. The TF counts in ccre_v.tfs are
+      over ChIP-seq biosample terms that are not rows of this table.
+    columns:
+      biosample_id: "Release-local key; joins ccre_v.activity.biosample_id and ccre_gene_links_v.biosamples.biosample_id. Never compare it across releases"
+      layer: "Annotation layer: 'cCRE' or 'rE2G'"
+      annotation_accession: "ENCODE annotation set accession (ENCSR...)"
+      file_accession: "ENCODE file accession the rows were read from (ENCFF...)"
+      biosample_term: "ENCODE biosample term name (e.g. K562, thoracic aorta); group by this for a per-cell-type answer"
+      ontology_id: "Biosample ontology term (UBERON, CL or EFO)"
+      classification: "ENCODE biosample classification (tissue, primary cell, cell line, in vitro differentiated cells, organoid)"
+      organ: "ENCODE organ slims, semicolon-separated (e.g. 'blood;bodily fluid'): match one with 'brain' IN UNNEST(SPLIT(organ, ';'))"
+      life_stage: "Donor life stage (e.g. adult, embryonic, child)"
+      donor_accession: "ENCODE donor accession (ENCDO...)"
+      model: "rE2G model: extended (uses more assays than DNase) or DNase-only; NULL for cCRE rows"
+      classification_completeness: "cCRE rows: All-data/Full-classification or Missing-data/Partial-classification, which decides the class vocabulary of ccre_v.activity for this biosample; NULL for rE2G rows"
+      description: "ENCODE annotation set description"
+    column_types:
+      biosample_id: INT64
+      layer: STRING
+      annotation_accession: STRING
+      file_accession: STRING
+      biosample_term: STRING
+      ontology_id: STRING
+      classification: STRING
+      organ: STRING
+      life_stage: STRING
+      donor_accession: STRING
+      model: STRING
+      classification_completeness: STRING
+      description: STRING
+    examples:
+      - description: "Biosample terms per layer and classification"
+        sql: |-
+          SELECT layer, classification, classification_completeness,
+                 COUNT(*) AS n_sets, COUNT(DISTINCT biosample_term) AS n_terms
+          FROM encode_biosamples_v
+          GROUP BY layer, classification, classification_completeness
+          ORDER BY layer, n_sets DESC
+    categorical_columns:
+      layer: null
+      classification: null
+      model: null
+      classification_completeness: null
+
+  tf_motif_sites_v:
+    exposed: true
+    profiles: [daly]
+    partition_column: chr
+    clustering_columns: [site_start]
+    resource_derivation:
+      mode: none
+      reason: >-
+        single-source release: the view has no `resource` column and no `dataset`
+        discriminator for a CASE to switch on
+    dataset_cross_check:
+      excluded_reason: >-
+        ENCODE annotation has no `dataset` column; it is a motif scan, not a registry entry
+    summary: "JASPAR 2026 motif sites inside ENCODE ChIP-seq peaks of the same factor"
+    description: >-
+      One row per JASPAR 2026 motif match (a PREDICTED binding site) that lies inside an
+      ENCODE TF ChIP-seq representative peak of the SAME factor, so every row has measured
+      binding of its factor nearby; matches outside such peaks are not stored. Use it to ask
+      whether a variant hits the motif of a bound factor. Coordinates are 0-based half-open
+      BED: a 1-based position p is inside when site_start < p AND p <= site_end; sites are
+      tens of bp long, so bound site_start too (site_start BETWEEN p - 100 AND p) and ALWAYS give a chr
+      literal. score / 100 is -log10 of the match p-value: 400 is p <= 1e-4, the usual
+      threshold. The same position can appear on both strands or for several matrices of
+      one factor, so count DISTINCT tf for a per-factor answer. Fewer than half of the
+      ChIP-seq factors have a JASPAR matrix, so no row here is not evidence against binding
+      — check ccre_v.tfs.
+    columns:
+      chr: "Chromosome (X=23, Y=24). Partition column — always filter on it"
+      site_start: "Site start, 0-based (BED); 1-based p is inside when site_start < p AND p <= site_end; clustering key"
+      site_end: "Site end, exclusive (BED half-open)"
+      strand: "Strand of the motif match: + or -"
+      tf: "Transcription factor, as named by the ChIP-seq peak the site lies in (the same spelling as ccre_v.tfs.tf)"
+      motif_id: "JASPAR matrix ID (e.g. MA0139.2); one factor can have several"
+      score: "JASPAR track score = 100 x -log10(match p-value); 400 is p <= 1e-4"
+      ccre_id: "cCRE the site lies in (joins ccre_v); NULL when outside every cCRE"
+    column_types:
+      chr: INT64
+      site_start: INT64
+      site_end: INT64
+      strand: STRING
+      tf: STRING
+      motif_id: STRING
+      score: INT64
+      ccre_id: STRING
+    examples:
+      - description: "Motif sites of bound factors at a variant (1-based position 33442300 on chr21), at the usual p <= 1e-4 threshold"
+        sql: |-
+          SELECT tf, motif_id, strand, site_start, site_end, score, ccre_id
+          FROM tf_motif_sites_v
+          WHERE chr = 21
+            AND site_start BETWEEN 33442300 - 100 AND 33442300
+            AND site_start < 33442300 AND 33442300 <= site_end
+            AND score >= 400
+          ORDER BY score DESC
 
 # ---------------------------------------------------------------------------
 # Dataset-to-resource mapping rules
@@ -6785,6 +7113,27 @@ profiles:
         #   | python3 -c 'import csv,json,sys; json.dump([{"phenocode":r[0],"phenostring":r[1],"num_cases":int(r[2]),"num_controls":int(r[3])} for r in csv.reader(sys.stdin,delimiter="\t")], open("configs/rcnv_pheno.json","w"), indent=4)'
         metadata_file: "gs://daly-genetics-results/rcnv/collins_rcnv_2022/rcnv_pheno.json"
         metadata_harmonizer: finngen_r13
+
+      # --- regulatory element annotation ---
+      # daly only, and no `dataset` key: the ENCODE views carry no dataset label, and their
+      # biosamples are ENCODE annotation sets listed in encode_biosamples_v
+      encode4_regulatory:
+        resource: encode
+        version: "ENCODE4 (cCRE registry V4, rE2G, TF ChIP-seq rPeaks, JASPAR 2026)"
+        description: >-
+          ENCODE4 regulatory annotation keyed on the cCRE registry V4: each element's class
+          and the biosamples it is active in (measured DNase / histone / CTCF signal), the
+          transcription factors whose ChIP-seq representative peaks overlap it (measured
+          binding), the genes ENCODE-rE2G predicts it regulates and in which biosamples
+          (thresholded model predictions), and JASPAR 2026 motif matches inside ChIP-seq
+          peaks of the same factor (predicted sites with binding evidence). Served from the
+          ccre_v, ccre_gene_links_v, encode_biosamples_v and tf_motif_sites_v views.
+        author: "ENCODE Consortium"
+        publication_date: "NA"
+        data_type: regulatory_elements
+        trait_type: null
+        metadata_file: null
+        metadata_harmonizer: null
 
       # --- external summary statistics ---
       pgc_scz:
