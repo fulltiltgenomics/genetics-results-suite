@@ -316,6 +316,92 @@ def peak_to_gene(
     """
     ...
 
+def regulatory_elements_by_variant(
+    variant: str | None = None,
+    *,
+    chrom: str | int | None = None,
+    position: int | None = None,
+    part: str = 'genes',
+    padding: int = 150,
+    organ: str | None = None,
+    biosample: str | None = None,
+    min_motif_score: int = 0,
+) -> pl.DataFrame:
+    """ENCODE candidate cis-regulatory elements at or near a variant, as one flat frame.
+
+    Give `variant` ("21:44057219:G:A" or "21:44057219") or `chrom` + `position` (1-based,
+    GRCh38). An element is at the position when `ccre_start < position <= ccre_end`
+    (`ccre_start` is 0-based); `padding` (default 150 bp, 0-1000) widens both sides, and
+    `distance_bp` is 0 inside the element. `organ` / `biosample` restrict only the
+    activity summary and the linked genes' biosample evidence to matching ENCODE
+    biosamples; part "tfs" is NOT filtered, so `n_tfs`, `n_biosamples_bound` and
+    `n_biosamples_tested` count every biosample whatever the filter says.
+
+    `part` picks the rows:
+      "genes"  — one row per (element, linked gene); an element with no linked gene
+                 has one row with null gene columns. Element columns repeat on each
+                 row: `class`,
+                 `n_active_biosamples` (COUNT DISTINCT biosamples where it is active),
+                 `activity_top_organs`, `activity_top_biosamples`, `activity_classes`,
+                 `n_tfs`, `n_linked_genes`. Gene columns: `symbol`, `ensembl_gene_id`,
+                 `distance_to_tss`, `is_self_promoter`, `is_nearest_gene`,
+                 `n_biosamples` (biosamples with a link), `max_score`, `top_biosamples`.
+      "tfs"    — one row per (element, TF bound by ChIP-seq): `tf`, `n_biosamples_bound`,
+                 `n_biosamples_tested`. An element with no bound TF has no row. These
+                 counts are distinct biosample terms assayed for that factor, and a TF
+                 bound in 1 of 1 tested terms is not evidence of ubiquity.
+      "motifs" — one row per TF motif match overlapping the position itself (no
+                 padding): `tf`, `motif_id`, `strand`, `score`, `site_start`,
+                 `site_end`, `ccre_id`; keep `score >= min_motif_score`.
+
+    MEASURED vs PREDICTED: element `class` and activity, and ChIP-seq TF binding, are
+    measured. ENCODE-rE2G gene links and motif matches are PREDICTIONS. Stored motif
+    scores reach below the conventional 400 (p <= 1e-4); pass `min_motif_score=400` to
+    keep only those.
+
+    The `activity_*` and `top_biosamples` columns are summaries computed in SQL, held as
+    JSON text (a list-of-struct column is one `write_csv` refuses); decode one with
+    `pl.col("top_biosamples").str.json_decode()`. For every biosample of a link, use
+    `sql()` on the ENCODE element-to-gene link view with `UNNEST(biosamples)`, a literal `chr`
+    and a `ccre_start` bound, as its schema doc shows.
+
+    Each call reads about 115 MB from BigQuery (measured on chr21; all three parts are
+    fetched whichever is asked for), so a loop over thousands of variants will reach the per-execution scan
+    cap; for that, write one `sql()` join over the ENCODE element view per chromosome.
+    """
+    ...
+
+def regulatory_elements_by_gene(
+    gene: str,
+    *,
+    organ: str | None = None,
+    biosample: str | None = None,
+    exclude_self_promoter: bool = True,
+    min_biosamples: int = 1,
+    limit: int = MAX_ROWS,
+) -> pl.DataFrame:
+    """ENCODE regulatory elements that ENCODE-rE2G predicts regulate a gene, one row per element.
+
+    Columns: `gene` (as asked), `re2g_symbol` (the symbol the links are stored under),
+    `ccre_id`, `chr`, `ccre_start` (0-based), `ccre_end`, `class`, `distance_to_tss`,
+    `is_self_promoter`, `is_nearest_gene`, `n_biosamples` (COUNT DISTINCT biosamples
+    with the link), `max_score`, `top_biosamples` (the best-scoring biosample terms, as
+    JSON text: `pl.col("top_biosamples").str.json_decode()`). Ordered by `n_biosamples`
+    then `max_score`, highest first; `min_biosamples` drops links seen in fewer
+    biosamples. The element at the gene's own promoter is left out unless
+    `exclude_self_promoter=False`. `organ` / `biosample` restrict the counts to matching
+    ENCODE biosamples.
+
+    The links and their scores are PREDICTIONS; element `class` is measured. rE2G stores
+    some genes under an older symbol; a current symbol with no links is resolved
+    through its Ensembl id, and `re2g_symbol` then differs from `gene` (comma-joined
+    when several match). For every biosample of a link, use `sql()` on the ENCODE
+    element-to-gene link view with `UNNEST(biosamples)` and a literal `chr`, as its schema doc
+    shows.
+    A truncated result raises rather than returning a prefix.
+    """
+    ...
+
 def variant_effect(
     *,
     variant: str | None = None,
