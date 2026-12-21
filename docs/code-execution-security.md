@@ -540,6 +540,24 @@ describes; `sandbox/build-checks.py` asserts that line is present.
 mcp-server's copy keeps the json and filters at import, and db-api refuses a gated-off view;
 both read `CONFIG_PROFILE`, which `k8s/deployments/` gives db-api, chat-backend and mcp-server.
 
+The ENCODE regulatory hub is the case where this decides what a deployment is told about at
+all: its views and its SDK functions are gated to one profile (the `profiles` keys in
+`configs/datasets.yaml`, the `_PROFILE_GATED` rows that `sandbox/stubs/_availability.json`
+copies), so an image built for any other profile ships none of their schema files, README rows
+or defs. What the shipped text discloses is public ENCODE and JASPAR annotation and how to
+query it; nothing in it is per-user or secret. The disclosure that matters is the views'
+existence, and that is what the gate withholds. db-api's `/schema` resource block is the one
+surface that is not profile-filtered, so the `encode` resource is withheld from it by name
+(genetics-results-db `docs/project-spec.md`, the `resources` paragraph under `/schema`).
+
+The hidden-name scan in `scripts/test-sandbox-docs.py` is stricter on the stubs than what
+ships: it scans the **unfiltered** stubs for every profile, not the filtered tree an image
+copies. So a stub docstring that is filtered away for every profile but one still may not
+name a view hidden from any profile, which is why the hub's SDK docstrings, and
+`open_chromatin_v`'s `target_gene` description, avoid naming the hub's views and the word
+cCRE as a whole word. Whether the scan should run on the filtered stubs per profile instead is
+an open decision; until it is made, the scan's behaviour is the rule.
+
 ### The LD proxy: one third-party call the sandbox can cause
 
 A `run_analysis` script cannot reach the internet, and that has not changed. What changed is

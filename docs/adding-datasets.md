@@ -1263,6 +1263,52 @@ profile gate — and differs where that shape assumed a schedule:
    profile alone (`_PROFILE_GATED`), because the sandbox image carries no deployment flag and
    results-api, which registers no route without a release, is the gate there.
 
+## 24. Worked example: the ENCODE regulatory hub, four views loaded as one release
+
+Context: an annotation product keyed on an element registry rather than on a trait,
+BigQuery-only, on one brand, with its own MCP tools. What it is and why it is shaped as a
+cCRE-keyed hub: "ENCODE regulatory hub" in `docs/project-spec.md`. Where it departs from the
+template above:
+
+1. **A registry entry with no `dataset` key.** `encode4_regulatory` exists under the daly
+   profile as the product's metadata (version, description, `data_type`), but the views carry
+   no `dataset` column for it to name. Each view block therefore sets `resource_derivation` to
+   `mode: none` and `dataset_cross_check` to an `excluded_reason` (see
+   [datasets-yaml-schema.md](datasets-yaml-schema.md)); the reasons are in the blocks.
+2. **Withheld from db-api's resource metadata.** `/schema`'s `resources` block is not
+   profile-filtered, so a resource whose views are profile-gated, or carry no `resource`
+   column, has to be in genetics-results-db's `_API_ONLY_RESOURCES`
+   (`api/yaml_loader.py`) or a profile without the data is told about it. `encode` is there
+   for both reasons.
+3. **One release, four tables, one transaction.** The views join each other on `ccre_id` and
+   `biosample_id`, so they are never replaced one at a time: genetics-results-db's
+   `scripts/load_encode.sh <dataset> <release_uri>` takes a release prefix with a
+   `manifest.json`, checks staged row counts against it and replaces all four or none. The
+   dataset argument has no default, so a rehearsal load cannot land in production by omission.
+   The load files' contract and how they are built: genetics-results-munge `README.md`, "ENCODE
+   regulatory hub release".
+4. **Array columns, so column choice is the cost control.** The per-biosample arrays are
+   nearly all of the bytes; the view descriptions, worked examples, tools and prompt all name
+   columns and give a literal `chr` for that reason. A new worked example should be dry-run
+   against the rehearsal dataset before it is committed.
+5. **Gated names stay out of text another profile is shown.** `scripts/test-sandbox-docs.py`
+   scans the unfiltered stubs and every view file a profile is shown for the names and
+   base-table stems of the views hidden from it. So the hub's SDK docstrings and every ungated
+   view's description (`open_chromatin_v.target_gene` among them) avoid the
+   hub's view names and the bare word cCRE. The scan reads the unfiltered stubs, and whether
+   it should read the filtered ones is an open decision (`docs/code-execution-security.md`,
+   the paragraph on the hidden-name scan).
+6. **Tools gated by profile alone.** The tools and SDK functions are offered on the profiles
+   genetics-mcp-server's `ENCODE_REGULATORY_PROFILES` and `_PROFILE_GATED` name. Today there
+   is no deployment flag, so a deployment on that profile must have the views in its dataset;
+   whether these tools should get one is an open decision, so this describes the current
+   state, not a pattern to copy for a new product.
+7. **Rehearsal first.** The release is loaded into `genetics_results_dev` before production
+   (`docs/project-spec.md`, "There is no development deployment — and the BigQuery rehearsal
+   dataset"), and daly-staging is pointed at it. db-api's allow-list comes from the
+   `datasets-config` ConfigMap, so staging answers 403 for the new views until the ConfigMap
+   it runs with carries their blocks.
+
 ## Checklist
 
 - [ ] Decide: new resource or reuse existing? (`resources:` + registry in `datasets.yaml`)

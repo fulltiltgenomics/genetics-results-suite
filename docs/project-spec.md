@@ -784,6 +784,73 @@ results-api has no by-gene open-chromatin endpoint, so they work only where the 
 db-api — both chat-backend and the standalone mcp-server (mcp-server sets `BIGQUERY_API_URL`
 and is admitted by the `allow-ingress-db-api` NetworkPolicy).
 
+### ENCODE regulatory hub
+
+Relative to the other regulatory sources, the hub adds genome-wide, cross-biosample element
+classes, enhancer–gene predictions and TF binding. It takes a non-coding variant or region to
+the element it sits in, the biosamples that element is active in, the genes it is predicted to regulate and the factors bound there. It is
+four BigQuery views under resource `encode` (`data_type: regulatory_elements`, dataset
+`encode4_regulatory`); their blocks in `configs/datasets.yaml` and the generated
+`sandbox/schema/` files are the column reference and carry the query rules. The agent reaches
+it through `query_database`, the sandbox SQL surface and the `get_regulatory_elements_by_*`
+tools and SDK functions (genetics-mcp-server `docs/project-spec.md`). No results-api route and
+no browser surface.
+
+**Why a cCRE-keyed hub with per-biosample arrays.** The cCRE accession is stable across
+registry releases, so every layer keys on it: rE2G elements are mapped onto the cCREs they
+overlap, TF evidence comes from UCSC's rPeak clusters, which already list the cCREs each peak
+overlaps, and a motif site carries the cCRE it lies in. Per-biosample activity and per-biosample
+link evidence are arrays on one row per element (and per element-gene pair), not long rows per
+biosample: the long form is hundreds of millions of rows per table, the arrays keep a lookup to
+one row, and a query that names its columns is not billed for an array it does not read. The
+rehearsal load measured the whole hub well under the sandbox scan cap with that layout; narrow
+long tables keyed by integer `biosample_id` remain the fallback if real use says otherwise.
+
+**Sources.** The ENCODE portal (per-biosample cCRE V4 files, ENCODE-rE2G thresholded
+predictions), UCSC's ENCODE4 TF rPeak clusters and UCSC's JASPAR 2026 track. What is archived
+and what is streamed, and the run order: genetics-results-munge `README.md`, "ENCODE regulatory
+hub release".
+
+**Daly only.** Each view carries `profiles: [daly]`, so db-api refuses it elsewhere, the
+sandbox image of any other profile ships none of its schema files, and the SDK functions are
+unbound there. The chat tools are gated by **profile only, with no deployment flag**: a daly
+deployment whose dataset lacks the views lists the tools and they fail at query time. Whether
+the tools get a deployment flag is an open decision.
+
+**Measured semantics the code does not show:**
+
+- **Look a variant up with 150 bp padding.** On the sizing sample, an unpadded cCRE captured
+  about two thirds of the fine-mapped non-coding variants that sit in an rE2G-linked element,
+  and 150 bp of padding over nine in ten. The worked examples, the tool default and the prompt
+  all pad by 150 bp for that reason.
+- **A `biosample_id` is an annotation set, not a cell type.** Several sets share one
+  `biosample_term` (donors, treatments), so per-cell-type answers group by term or organ. The
+  ids come from an append-only ledger in the munge (`scripts/encode/build_manifest.py`), so an
+  id is never reused for another set across rebuilds.
+- **TF counts are distinct ENCODE biosample terms**, not experiments or donors, and
+  `n_biosamples_tested` is per factor. The terms are UCSC's spellings and do not join
+  `encode_biosamples_v`.
+- **The activity vocabulary depends on the biosample's assays.** Partial-classification
+  biosamples use `High-*` labels and cannot always assign an enhancer class, so the absence of
+  one there is not evidence of inactivity (`classification_completeness`).
+- **`gene_tss` is strand-dependent** as a BED coordinate of the gene's 5' end; the column
+  description gives the rule, and `distance_to_tss` is computed against it.
+- **Motif sites are kept only inside a ChIP-seq peak of the same factor, with no score
+  cut-off.** Every stored site has measured binding of its factor nearby, stored scores go
+  below the conventional p ≤ 1e-4, and a factor without a JASPAR matrix has no sites at all.
+
+**Release and load.** A release is a GCS prefix with the four tables' files and a
+`manifest.json`; genetics-results-db's `scripts/load_encode.sh` documents its shape, stages
+every file, checks each table's row count against the manifest and replaces all four tables
+in one transaction, so the arrays never point at another release's biosamples. Its dataset
+argument has no default.
+
+**Proving ground.** The views are loaded in the rehearsal dataset `genetics_results_dev`
+(see "There is no development deployment — and the BigQuery rehearsal dataset"), which
+daly-staging reads while the hub is validated there. The motif table there holds a pilot
+subset of chromosomes; the genome-wide motif munge is still running. The views are not in the
+production `genetics_results` dataset yet.
+
 ### Single-cell expression by cell type (CELLxGENE)
 
 Which cell types and tissues express a gene, from the human datasets on CZ CELLxGENE Discover
@@ -3610,7 +3677,7 @@ execution — and `launch_subagents` reaches neither surface. Generated from tho
 
 | surface | local tools |
 |---|---|
-| no-code (`code_execution=False`) | 73 — every data tool |
+| no-code (`code_execution=False`) | 75 — every data tool |
 | code (`code_execution=True`) | 22 — the 3 code-execution tools, plus the 19 data tools the SDK cannot stand in for |
 
 The code surface: `list_capabilities`, `run_analysis`, `read_artifact`, `search_phenotypes`, `search_genes`, `lookup_variants_by_rsid`, `list_datasets`, `get_resource_metadata`, `search_scientific_literature`, `web_search`, `search_mgi`, `search_cbioportal`, `get_protein_annotations`, `map_protein_variants`, `get_variant_protein_effect`, `search_uniprot`, `get_drug_targets_for_gene`, `get_drug_profile`, `get_target_bioactivity`, `get_alphagenome_variant_predictions`, `compare_alphagenome_with_measured`, `get_myvariant_annotations`.

@@ -185,7 +185,10 @@ own reason.
 and `generate_resource_sql.py lint` compares it against the rules. `load_time` — the same
 `CASE` is applied by the loader and stored on the base table (a clustering key cannot be a
 view-derived column), so lint asserts the view SQL contains *no* `CASE`. `none` — `resource`
-is not derived from a `dataset` discriminator at all. The mode is required on every entry and
+is not derived from a `dataset` discriminator at all. That includes a view with no `resource`
+column at all, such as the ENCODE hub views: a single-source release has no discriminator
+for a `CASE` to switch on, and those views carry no `dataset` column either, so they are also
+excluded from the cross-check. The mode is required on every entry and
 unknown values raise: a view that drops out of the lint scope silently is a `CASE` nobody
 compares against the rules.
 
