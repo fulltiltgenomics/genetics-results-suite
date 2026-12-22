@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shlex
+import socket
 import ssl
 import subprocess
 import sys
@@ -28,6 +29,9 @@ APP = "/app"
 PRODUCTION_MODULES = {"guard.py", "fetch.py", "server.py", "main.py"}
 TEST_ENTRYPOINT = "devserver.py"
 ENTRYPOINT = ["/usr/bin/python3", "/app/main.py"]
+# where the builder stage stages the CA bundle the final stage ships
+CA_STAGED = "/build/ca-certificates.crt"
+HANDSHAKE_TIMEOUT_S = 10
 
 failures = []
 
@@ -79,6 +83,39 @@ def source_files():
                 path = os.path.join(root, f)
                 out[os.path.relpath(path, CONTEXT)] = ast.parse(open(path).read(), path)
     return out
+
+
+def shipped_cafile():
+    """The path the final stage's SSL_CERT_FILE names, which is what the interpreter reads."""
+    env = {}
+    for verb, arg in instructions():
+        if verb == "ENV":
+            for token in shlex.split(arg):
+                name, _, value = token.partition("=")
+                env[name] = value
+    cafile = env.get("SSL_CERT_FILE")
+    assert cafile, (
+        "the final stage sets no SSL_CERT_FILE. Deriving the path from the BUILDER's "
+        "interpreter is wrong on both counts — a different rootfs and a different environment "
+        "— so the Dockerfile has to name the path this check and the shipped interpreter both "
+        "read"
+    )
+    return cafile
+
+
+def shipped_bundle_context():
+    """An SSL context trusting exactly the bundle the final stage ships."""
+    cafile = shipped_cafile()
+    copied = [
+        arg for verb, arg in instructions()
+        if verb == "COPY" and shlex.split(arg)[-2:] == [CA_STAGED, cafile]
+    ]
+    assert copied, (
+        f"the final stage does not COPY {CA_STAGED} to {cafile}, so it ships the base image's "
+        "bundle, which lacks roots that allow-listed hosts chain to"
+    )
+    assert os.path.exists(CA_STAGED), f"the builder stage did not stage {CA_STAGED}"
+    return ssl.create_default_context(cafile=CA_STAGED)
 
 
 @check("the test entrypoint is not in the build context")
@@ -146,6 +183,11 @@ def _shipped_set():
             "straight from the context is not a dependency, and BuildKit prunes a stage "
             "nothing depends on — the checks in this file would then be skipped in silence"
         )
+        if srcs == [CA_STAGED]:
+            assert dest == shipped_cafile(), (
+                f"COPY {arg}: the CA bundle must land where SSL_CERT_FILE points"
+            )
+            continue
         for src in srcs:
             assert src.startswith(CONTEXT), f"COPY {arg}: {src} is not the checked context"
             shipped[os.path.basename(src)] = dest
@@ -192,38 +234,47 @@ def _tripwire():
     assert r.returncode == 0, (r.stdout + r.stderr).strip()
 
 
-@check("the base image carries a CA bundle the standard library will load")
+@check("the shipped CA bundle is one the standard library will load")
 def _ca_bundle():
     """The fetcher is pure stdlib, so TLS verification is ssl.create_default_context() against
-    the base image's bundle. A distroless base WITHOUT ca-certificates builds, starts, serves
-    /healthz and fails every fetch at the handshake — the one failure shape no offline check
-    would ever see. The path is derived from the interpreter rather than typed here, and the
-    bundle is actually loaded rather than merely existing, because an empty or truncated file
-    passes an existence check and verifies nothing."""
-    env = {}
-    for verb, arg in instructions():
-        if verb == "ENV":
-            for token in shlex.split(arg):
-                name, _, value = token.partition("=")
-                env[name] = value
-    cafile = env.get("SSL_CERT_FILE")
-    assert cafile, (
-        "the final stage sets no SSL_CERT_FILE. Deriving the path from the BUILDER's "
-        "interpreter is wrong on both counts — a different rootfs and a different environment "
-        "— so the Dockerfile has to name the path this check and the shipped interpreter both "
-        "read"
-    )
-    staged = os.path.join(DL, cafile.lstrip("/"))
-    assert os.path.exists(staged), (
-        f"the base image has no {cafile}: it ships no ca-certificates, so every https fetch "
-        "fails at the TLS handshake. Pick a base that carries one, or point SSL_CERT_FILE at "
-        "where this one keeps it"
-    )
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.load_verify_locations(cafile=staged)
-    loaded = ctx.cert_store_stats()["x509"]
-    assert loaded > 50, f"{cafile} loaded only {loaded} certificates"
-    print(f"       {cafile}: {loaded} CA certificates, {os.path.getsize(staged)} bytes")
+    the shipped bundle. An image without one builds, starts, serves /healthz and fails every
+    fetch at the handshake. The bundle is actually loaded rather than merely existing, because
+    an empty or truncated file passes an existence check and verifies nothing."""
+    loaded = shipped_bundle_context().cert_store_stats()["x509"]
+    assert loaded > 50, f"{CA_STAGED} loaded only {loaded} certificates"
+    print(f"       {shipped_cafile()}: {loaded} CA certificates, "
+          f"{os.path.getsize(CA_STAGED)} bytes")
+
+
+@check("every exactly-named default host verifies against the shipped CA bundle")
+def _allow_listed_hosts_verify():
+    """A bundle can load and still lack the root a listed host chains to, and that host then
+    refuses every fetch while the pod looks healthy. Only a handshake sees it.
+
+    A verification failure fails the build. A host that cannot be reached does not: the build
+    machine's network is not what this asserts, and it says which hosts it could not judge.
+    Suffix entries (a leading dot) name no single host and are not probed."""
+    sys.path.insert(0, CONTEXT)
+    try:
+        import guard
+    finally:
+        sys.path.remove(CONTEXT)
+    ctx = shipped_bundle_context()
+    unverified, unreachable = [], []
+    for host in guard.DEFAULT_ALLOWED_HOSTS:
+        if host.startswith("."):
+            continue
+        try:
+            with socket.create_connection((host, 443), timeout=HANDSHAKE_TIMEOUT_S) as sock:
+                with ctx.wrap_socket(sock, server_hostname=host):
+                    pass
+        except ssl.SSLCertVerificationError as exc:
+            unverified.append(f"{host}: {exc.verify_message}")
+        except OSError as exc:
+            unreachable.append(f"{host} ({type(exc).__name__})")
+    if unreachable:
+        print(f"       NOT JUDGED, unreachable from the build: {', '.join(unreachable)}")
+    assert not unverified, "; ".join(unverified)
 
 
 @check("no shell or package manager in the final rootfs")

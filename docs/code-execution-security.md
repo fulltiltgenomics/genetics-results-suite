@@ -1251,6 +1251,16 @@ four production ones, or if the entrypoint is anything but exec-form `/usr/bin/p
 sources, so a guard that stopped refusing the three literals fails the build rather than
 CrashLoopBackOffing the pod.
 
+**The CA bundle it verifies against is the builder stage's, not the distroless base's.** The
+debian12 base's bundle predates roots that allow-listed hosts chain to, and a host on the
+allow-list whose chain does not verify refuses every fetch while the pod stays healthy. The
+final stage copies the builder's bundle over the base's at the path `SSL_CERT_FILE` names;
+`build-checks.py` loads that staged file and handshakes each exactly-named host in
+`guard.py`'s default allow-list against it. A verification failure fails the build. A host
+the build machine cannot reach is printed as not judged and does not, and a suffix entry
+names no single host to probe. The trust store therefore follows the builder image's
+`ca-certificates`, which is the price of not hand-maintaining extra roots.
+
 None of that is enforcement unless the builder stage is in the build, and a check inside that
 stage cannot establish it: BuildKit builds only the stages the target depends on, so a final
 stage that copies the four modules straight from the context prunes the builder and the build

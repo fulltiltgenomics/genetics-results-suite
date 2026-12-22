@@ -352,6 +352,10 @@ to the hosts named in `url-fetcher/guard.py` when unset. Widening it is a manife
 not in the image — `url-fetcher/.dockerignore` keeps it out of the build context and
 `url-fetcher/build-checks.py` fails the build if it gets in, the same way
 `sandbox/build-checks.py` asserts the sandbox image's properties from inside the builder stage.
+The image ships the builder stage's CA bundle rather than the distroless base's, and the same
+checks handshake each exactly-named default host against it, so a listed host whose
+certificate chain the image cannot verify fails the build (this step needs network; an
+unreachable host is reported, not failed).
 
 Those assertions are reached only if the builder stage is in the build, and that is not
 something they can assert about themselves: BuildKit builds only the stages the target depends

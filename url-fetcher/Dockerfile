@@ -3,15 +3,17 @@
 #
 # There is no requirements.txt and no pip step, and that is the design: this pod dials
 # attacker-nameable addresses and holds nothing worth stealing, so every dependency it does
-# not have is attack surface it does not have. The one thing it needs from the base that the
-# standard library cannot supply is a CA BUNDLE — ssl.create_default_context() verifies
-# against /etc/ssl/certs/ca-certificates.crt, and a base without one fails at the first TLS
-# handshake rather than at build time, which no check here or in CI would ever see.
-# build-checks.py loads the bundle out of the base and counts the certificates in it, at the
-# path SSL_CERT_FILE names in the final stage below. That variable is the one the check and
-# the interpreter agree on: the base sets it too, and pinning it here is what gives the
-# check something in the Dockerfile to verify rather than a path it had to guess — a base
-# that moved or dropped the bundle then fails the build instead of the first handshake.
+# not have is attack surface it does not have. The one thing it needs that the standard
+# library cannot supply is a CA BUNDLE — ssl.create_default_context() verifies against
+# /etc/ssl/certs/ca-certificates.crt, and a missing or stale one fails at the first TLS
+# handshake rather than at build time.
+#
+# THE BUNDLE IS THE BUILDER'S, NOT THE DISTROLESS BASE'S. The debian12 base carries a bundle
+# without roots that allow-listed hosts already chain to, so every fetch to such a host failed
+# verification. The builder stage stages its own bundle and the final stage copies it over the
+# base's, at the path SSL_CERT_FILE names. build-checks.py loads that staged file, and
+# handshakes each exactly-named host on the default allow-list against it: a host whose chain
+# does not verify fails the build instead of the first fetch.
 
 FROM gcr.io/distroless/python3-debian12:nonroot AS distroless
 
@@ -25,13 +27,16 @@ COPY . /build/context/
 # the final stage's rootfs, so the no-shell and CA-bundle checks read the image that ships
 # rather than the builder they run in
 COPY --from=distroless / /dl/
+# outside /build/context: that directory is the build context and nothing else
+RUN cp /etc/ssl/certs/ca-certificates.crt /build/ca-certificates.crt
 RUN python3 /build/context/build-checks.py
 
 
 FROM gcr.io/distroless/python3-debian12:nonroot
 
-# The four production modules and nothing else. build-checks.py parses these COPY lines and
-# holds the shipped set to exactly this — a fifth module, or devserver.py, fails the build.
+# The four production modules, the CA bundle, and nothing else. build-checks.py parses these
+# COPY lines and holds the shipped set to exactly this — a fifth module, or devserver.py,
+# fails the build.
 #
 # `--from=builder` IS WHAT MAKES THE CHECKS RUN. BuildKit builds only the stages the target
 # depends on, so with the sources copied straight from the context the builder stage above is
@@ -49,6 +54,7 @@ COPY --from=builder /build/context/guard.py /app/guard.py
 COPY --from=builder /build/context/fetch.py /app/fetch.py
 COPY --from=builder /build/context/server.py /app/server.py
 COPY --from=builder /build/context/main.py /app/main.py
+COPY --from=builder /build/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 # The rootfs is read-only in the pod; without this, CPython attempts a __pycache__ write per
 # import and takes the EACCES silently on every start.
