@@ -112,6 +112,10 @@ def credible_sets(
     phenotype — credible sets for one trait (needs `resource`, default finngen);
                 with `credible_set_id`, the variants of that one set;
                 with `leads_only=True`, one lead variant per set
+
+    Rows identify the variant by `chr`, `pos`, `ref`, `alt`: there is no `variant` column,
+    so build one (`pl.concat_str(["chr", "pos", "ref", "alt"], separator=":")`) before
+    joining to a frame that has it.
     """
     ...
 
@@ -327,7 +331,7 @@ def regulatory_elements_by_variant(
     biosample: str | None = None,
     min_motif_score: int = 0,
 ) -> pl.DataFrame:
-    """ENCODE candidate cis-regulatory elements at or near a variant, as one flat frame.
+    """ENCODE candidate cis-regulatory elements (cCREs) at or near a variant, as one flat frame.
 
     Give `variant` ("21:44057219:G:A" or "21:44057219") or `chrom` + `position` (1-based,
     GRCh38). An element is at the position when `ccre_start < position <= ccre_end`
@@ -362,12 +366,12 @@ def regulatory_elements_by_variant(
     The `activity_*` and `top_biosamples` columns are summaries computed in SQL, held as
     JSON text (a list-of-struct column is one `write_csv` refuses); decode one with
     `pl.col("top_biosamples").str.json_decode()`. For every biosample of a link, use
-    `sql()` on the ENCODE element-to-gene link view with `UNNEST(biosamples)`, a literal `chr`
-    and a `ccre_start` bound, as its schema doc shows.
+    `sql()` on `ccre_gene_links_v` with `UNNEST(biosamples)`, a literal `chr` and a
+    `ccre_start` bound, as its schema doc shows.
 
     Each call reads about 115 MB from BigQuery (measured on chr21; all three parts are
     fetched whichever is asked for), so a loop over thousands of variants will reach the per-execution scan
-    cap; for that, write one `sql()` join over the ENCODE element view per chromosome.
+    cap; for that, write one `sql()` join over `ccre_v` per chromosome.
     """
     ...
 
@@ -380,7 +384,7 @@ def regulatory_elements_by_gene(
     min_biosamples: int = 1,
     limit: int = MAX_ROWS,
 ) -> pl.DataFrame:
-    """ENCODE regulatory elements that ENCODE-rE2G predicts regulate a gene, one row per element.
+    """ENCODE cCREs that ENCODE-rE2G predicts regulate a gene, one row per element.
 
     Columns: `gene` (as asked), `re2g_symbol` (the symbol the links are stored under),
     `ccre_id`, `chr`, `ccre_start` (0-based), `ccre_end`, `class`, `distance_to_tss`,
@@ -395,8 +399,8 @@ def regulatory_elements_by_gene(
     The links and their scores are PREDICTIONS; element `class` is measured. rE2G stores
     some genes under an older symbol; a current symbol with no links is resolved
     through its Ensembl id, and `re2g_symbol` then differs from `gene` (comma-joined
-    when several match). For every biosample of a link, use `sql()` on the ENCODE
-    element-to-gene link view with `UNNEST(biosamples)` and a literal `chr`, as its schema doc
+    when several match). For every biosample of a link, use `sql()` on
+    `ccre_gene_links_v` with `UNNEST(biosamples)` and a literal `chr`, as its schema doc
     shows.
     A truncated result raises rather than returning a prefix.
     """
@@ -466,6 +470,10 @@ def variant_annotation(
     source: str = 'finngen',
 ) -> pl.DataFrame:
     """Variant annotations (consequence, AF, gene) for one variant, a region, a gene or a batch.
+
+    Rows identify the variant by `chr`, `pos`, `ref`, `alt`: there is no `variant` column,
+    so build one (`pl.concat_str(["chr", "pos", "ref", "alt"], separator=":")`) before
+    joining to a frame that has it.
 
     The columns depend on `source`: finngen rows carry AF, AC_Het/AC_Hom, rsid and the
     exome/genome enrichment values. AC_Het and AC_Hom count alt ALLELES, not people: a
@@ -702,6 +710,12 @@ def summary_stats(
 ) -> pl.DataFrame:
     """Summary statistics, for explicit variant-phenotype pairs or for a whole region.
 
+    Rows identify the variant by `chr`, `pos`, `ref`, `alt`: there is no `variant` column,
+    so build one (`pl.concat_str(["chr", "pos", "ref", "alt"], separator=":")`) before
+    joining to a frame that has it. The statistics columns
+    differ by resource and data type (`af_cases`, `info`, `rsids`, `nearest_genes` are
+    each present on some and absent on others), so read `frame.columns` first.
+
     Rows of data type `gwas_recessive` carry `ac_het` and `ac_hom`. They are the variant
     annotation's counts, not the endpoint's: alt ALLELES across the whole genotyped
     cohort, identical for every endpoint and not split by case status. A homozygote adds
@@ -730,7 +744,14 @@ def ld(
     `window` (neighbourhood scan only, default 1_500_000) is the TOTAL span centred on
     `variant`, not a per-side flank as in the by-gene calls: a partner farther than
     window/2 away is silently absent, not "below threshold" and not cut by a row cap. To
-    build an LD matrix over a set of variants, pass at least twice their full span.
+    build an LD matrix over a set of variants, pass at least twice their full span. The
+    LD server refuses a window outside 100_000 to 5_000_000, so a set spanning more
+    than half the upper bound cannot be covered from one anchor.
+
+    Every call is one request of a second or two, so a matrix built from pairwise
+    `ld(a, b)` calls over n variants costs n*(n-1)/2 of them and a few dozen variants
+    exhaust the execution's wall clock: scan the neighbourhood of each variant instead
+    and read the pairs out of those frames.
 
     WHICH STATISTICS COME BACK depends on the panel, and `ld_panels()` says which panels
     this deployment serves. The LD server's panels (`sisu42`, the default) carry `r2` and
@@ -767,6 +788,8 @@ def search(
     limit: int | None = None,
 ) -> pl.DataFrame:
     """Fuzzy search over the phenotype/gene index, or rsID -> variant id lookup.
+
+    `limit` is per query term and the index refuses one above 100.
     """
     ...
 
@@ -819,7 +842,7 @@ def normalize_gene_symbols(symbols: str | list[str]) -> pl.DataFrame:
     """
     ...
 
-def sql(query: str, *, max_rows: int = 100000) -> pl.DataFrame:
+def sql(query: str, *, max_rows: int | None = None) -> pl.DataFrame:
     """Run read-only SQL against the genetics BigQuery views.
 
     The db-api rejects anything that is not a plain SELECT over the exposed views, so

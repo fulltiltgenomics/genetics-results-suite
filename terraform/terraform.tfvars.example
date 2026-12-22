@@ -55,6 +55,11 @@ sandbox_machine_type = "e2-standard-2"
 # ever seeded in genetics-secrets.
 # alphagenome_enabled = true
 
+# Whether this deployment's BigQuery dataset has the ENCODE regulatory hub loaded. deploy.sh
+# renders it into chat-backend's and mcp-server's ENCODE_REGULATORY_ENABLED; leave it out
+# (false) until scripts/load_encode.sh in genetics-results-db has loaded the tables here.
+# encode_regulatory_enabled = true
+
 enable_log_sinks = false
 
 # Only needed when this deployment shares a GCP PROJECT with another one (as daly-staging does

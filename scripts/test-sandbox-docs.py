@@ -457,7 +457,8 @@ def main(argv=None):
         )
 
     # rendered here rather than beside the stub cases: the leak scan below covers the stubs
-    # too, since they ship unfiltered to every profile
+    # too, as filter_stubs leaves them for each profile — a deployment is shipped the filtered
+    # tree, so a gated function's docstring may name the views it is gated with
     stub_files = gen.render_stubs(sdk_dir, sorted(config.get("profiles") or {}))
 
     def _name_patterns(view):
@@ -517,13 +518,14 @@ def main(argv=None):
 
     def _leaks(cfg, files):
         """{(profile, hidden view): files that still name it}, over every known profile plus
-        None and an unknown name (which must fail closed), stubs included. Also asserts the
+        None and an unknown name (which must fail closed), the profile's filtered stubs included. Also asserts the
         filter keeps every visible view's file and README row, so dropping everything fails."""
         found = {}
         for profile in [*sorted(cfg.get("profiles") or {}), None, "no-such-profile"]:
             shown = gen.filter_schema_docs(files, profile)
             hidden = _hidden_for(cfg, files, profile)
-            scanned = {**shown, **{f"stubs/{n}": c for n, c in stub_files.items()}}
+            stubs = gen.filter_stubs(stub_files, profile)
+            scanned = {**shown, **{f"stubs/{n}": c for n, c in stubs.items()}}
             for view in hidden:
                 named = _named_in(scanned, view)
                 if named:
@@ -537,7 +539,7 @@ def main(argv=None):
 
     @case("no file a profile is shown names a view hidden from it")
     def _filter_hides_gated_views():
-        """README and the unfiltered stubs included. Run on the canonical file and on a
+        """README and the profile's filtered stubs included. Run on the canonical file and on a
         mutant gating an unreferenced view, both of which must be clean, and on one gating a
         view another file mentions, where the scan must report that mention."""
         leaks = _leaks(config, schema_files)

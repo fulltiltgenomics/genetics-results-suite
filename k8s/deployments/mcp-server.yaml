@@ -36,6 +36,10 @@ spec:
         # (mcp_server.py's _mcp_disabled); the flag is set so both pods agree on the deployment.
         - name: PROTEIN_STRUCTURE_ENABLED
           value: "${PROTEIN_STRUCTURE_ENABLED}"
+        # see chat-backend.yaml: offers the regulatory-element tools on /mcp only where the
+        # deployment has the hub loaded
+        - name: ENCODE_REGULATORY_ENABLED
+          value: "${ENCODE_REGULATORY_ENABLED}"
         - name: GENETICS_API_URL
           value: "http://results-api.genetics.svc.cluster.local:4000/api"
         - name: BIGQUERY_API_URL

@@ -167,6 +167,7 @@ model reads, and the check reads the resolved set rather than re-deriving anythi
 | `ALPHAGENOME_ENABLED` **and** `ALPHAGENOME_API_KEY` | `false` / unset | `get_alphagenome_variant_predictions`, `compare_alphagenome_with_measured` — either one missing withdraws both tools, and the opt-in prompt block with them |
 | `CELL_TYPE_EXPRESSION_ENABLED` **and** `CONFIG_PROFILE` | `false` / unset | `get_cell_type_expression` unless the flag is true and the profile is in `CELL_TYPE_EXPRESSION_PROFILES`. `deploy.sh` sets the flag exactly where the deployment gives results-api a release pointer; elsewhere results-api registers no such route, and the SDK binds and stubs `genetics.cell_type_expression` only where `CONFIG_PROFILE` is in that same set (`sdk/__init__.py`'s `_PROFILE_GATED`; the sandbox image carries the profile it was built for), so a finngen deployment lists it nowhere |
 | `PROTEIN_STRUCTURE_ENABLED` **and** `CONFIG_PROFILE` | `false` / unset | the protein structure tools (`PROTEIN_STRUCTURE_TOOLS` in `config/settings.py`) unless the flag is true and the profile is in `PROTEIN_STRUCTURE_PROFILES`, and with them the `protein` source of `get_variant_annotations`, which the executor answers "not available" for. `deploy.sh` derives the flag from the deployment's protein structure release pointer, as for the row above, and refuses a pointer on any profile but daly |
+| `ENCODE_REGULATORY_ENABLED` **and** `CONFIG_PROFILE` | `false` / unset | `get_regulatory_elements_by_variant`, `get_regulatory_elements_by_gene` unless the flag is true and the profile is in `ENCODE_REGULATORY_PROFILES`, and with them the hub's prompt blocks (`encode_hub_blocks()`, rendered by `Settings.encode_regulatory_offered`, so the science, SQL and SDK rules go too). `deploy.sh` reads the flag from the `encode_regulatory_enabled` tfvar; nothing checks the dataset has the tables |
 | `SANDBOX_ENABLED` | `false` | `run_analysis` only; `list_capabilities` and `read_artifact` are inert without a sandbox rather than broken by it |
 
 `k8s/deployments/chat-backend.yaml` sets `ENABLE_SUBAGENTS: "false"` and
@@ -175,7 +176,8 @@ model reads, and the check reads the resolved set rather than re-deriving anythi
 `alphagenome-api-key` secret entry (`optional: true`), takes `CONFIG_PROFILE` from
 `${CONFIG_PROFILE}` (`daly` on both daly clusters), takes `CELL_TYPE_EXPRESSION_ENABLED` from
 `deploy.sh` (true only where the deployment sets a cell-type expression release pointer),
-takes `PROTEIN_STRUCTURE_ENABLED` from `deploy.sh` the same way (its own release pointer), and
+takes `PROTEIN_STRUCTURE_ENABLED` from `deploy.sh` the same way (its own release pointer),
+takes `ENCODE_REGULATORY_ENABLED` from `deploy.sh` (the `encode_regulatory_enabled` tfvar), and
 sets neither of the other two. Read
 off both daly clusters' chat-backend pods on 2026-10-06
 (`kubectl -n genetics exec deploy/chat-backend -- env`): subagents off, sandbox on, AlphaGenome

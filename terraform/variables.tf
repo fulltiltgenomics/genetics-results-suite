@@ -62,6 +62,19 @@ variable "alphagenome_enabled" {
   default     = false
 }
 
+variable "encode_regulatory_enabled" {
+  description = <<-EOT
+    Whether this deployment's BigQuery dataset has the ENCODE regulatory hub views loaded
+    (ccre_v and the rest). Read by scripts/deploy.sh, which renders it into chat-backend's and
+    mcp-server's ENCODE_REGULATORY_ENABLED; only the daly and finngen profiles honour it.
+    Nothing checks the tables: set it true where they are absent and every hub call fails.
+    NO resource reads it; declared here only so terraform does not warn "Value for undeclared
+    variable".
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "cell_type_expression_release_pointer" {
   description = <<-EOT
     gs:// URI of the cell-type expression release pointer results-api reads, and the feature's

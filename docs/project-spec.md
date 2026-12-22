@@ -815,11 +815,14 @@ predictions), UCSC's ENCODE4 TF rPeak clusters and UCSC's JASPAR 2026 track. Wha
 and what is streamed, and the run order: genetics-results-munge `README.md`, "ENCODE regulatory
 hub release".
 
-**Daly only.** Each view carries `profiles: [daly]`, so db-api refuses it elsewhere, the
-sandbox image of any other profile ships none of its schema files, and the SDK functions are
-unbound there. The chat tools are gated by **profile only, with no deployment flag**: a daly
-deployment whose dataset lacks the views lists the tools and they fail at query time. Whether
-the tools get a deployment flag is an open decision.
+**Daly only for the data, behind a deployment flag for the tools.** Each view carries
+`profiles: [daly]`, so db-api refuses it on any other profile, and the SDK functions are bound
+on daly alone. The chat tools and the hub's prompt blocks are allowed on daly and finngen and
+also need the deployment's `encode_regulatory_enabled` tfvar, which `scripts/deploy.sh` renders
+into chat-backend's and mcp-server's `ENCODE_REGULATORY_ENABLED` (unset means off). The views
+stay daly-only because the deploy's example-scan preflight checks every view a profile exposes,
+flag or no flag, so declaring them for finngen before its tables exist refuses every finngen
+deploy. What enabling the hub on finngen takes is in `docs/adding-datasets.md`.
 
 **Measured semantics the code does not show:**
 

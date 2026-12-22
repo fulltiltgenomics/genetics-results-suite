@@ -1266,7 +1266,7 @@ profile gate — and differs where that shape assumed a schedule:
 ## 24. Worked example: the ENCODE regulatory hub, four views loaded as one release
 
 Context: an annotation product keyed on an element registry rather than on a trait,
-BigQuery-only, on one brand, with its own MCP tools. What it is and why it is shaped as a
+BigQuery-only, with its own MCP tools. What it is and why it is shaped as a
 cCRE-keyed hub: "ENCODE regulatory hub" in `docs/project-spec.md`. Where it departs from the
 template above:
 
@@ -1292,17 +1292,22 @@ template above:
    columns and give a literal `chr` for that reason. A new worked example should be dry-run
    against the rehearsal dataset before it is committed.
 5. **Gated names stay out of text another profile is shown.** `scripts/test-sandbox-docs.py`
-   scans the unfiltered stubs and every view file a profile is shown for the names and
-   base-table stems of the views hidden from it. So the hub's SDK docstrings and every ungated
-   view's description (`open_chromatin_v.target_gene` among them) avoid the
-   hub's view names and the bare word cCRE. The scan reads the unfiltered stubs, and whether
-   it should read the filtered ones is an open decision (`docs/code-execution-security.md`,
-   the paragraph on the hidden-name scan).
-6. **Tools gated by profile alone.** The tools and SDK functions are offered on the profiles
-   genetics-mcp-server's `ENCODE_REGULATORY_PROFILES` and `_PROFILE_GATED` name. Today there
-   is no deployment flag, so a deployment on that profile must have the views in its dataset;
-   whether these tools should get one is an open decision, so this describes the current
-   state, not a pattern to copy for a new product.
+   scans, per profile, the view files and the filtered stubs that profile is shown for the
+   names and base-table stems of the views hidden from it. The hub's SDK docstrings are
+   filtered away together with its views, so they name them; an ungated view's description
+   (`open_chromatin_v.target_gene` among them) avoids the hub's view names and the bare word
+   cCRE.
+6. **Tools gated by profile and by a deployment flag.** The tools and the hub's prompt blocks
+   are offered where the profile is in genetics-mcp-server's `ENCODE_REGULATORY_PROFILES`
+   (daly and finngen) **and** the deployment's `encode_regulatory_enabled` tfvar is true
+   (`deploy.sh` renders it into chat-backend's and mcp-server's `ENCODE_REGULATORY_ENABLED`).
+   The views and SDK functions follow the profile alone (`profiles:` here, `_PROFILE_GATED`
+   there) and are daly-only: `scripts/check-example-scans.py`, run by `deploy.sh`, checks every
+   view a profile exposes against the live dataset whatever the flag says, so a view declared
+   before its tables are loaded refuses the deploy. Enabling the hub on finngen takes, in order:
+   load the tables into finngen's dataset with `load_encode.sh`; add finngen to the four views'
+   `profiles` here (then `./scripts/sync-datasets.sh`) and to the two `regulatory_elements_by_*`
+   entries of genetics-mcp-server's `_PROFILE_GATED`; set `encode_regulatory_enabled = true`.
 7. **Rehearsal first.** The release is loaded into `genetics_results_dev` before production
    (`docs/project-spec.md`, "There is no development deployment — and the BigQuery rehearsal
    dataset"), and daly-staging is pointed at it. db-api's allow-list comes from the
