@@ -1062,8 +1062,7 @@ tables:
           ORDER BY mlog10p_burden DESC
       - description: "pLoF burden hits for a disease. Trait names are source-specific strings, so match them case-insensitively rather than assuming an exact label. Genome-wide, so no chr predicate; the narrow column list is what keeps it under the cap."
         sql: |-
-          SELECT gene, annotation, trait, mlog10p_burden, beta, se,
-                 n_cases, n_controls, total_variants
+          SELECT gene, annotation, trait, mlog10p_burden, beta, n_cases, n_controls
           FROM gene_burden_results_v
           WHERE dataset = 'genebass' AND annotation = 'pLoF'
             AND LOWER(trait) LIKE '%crohn%'
@@ -3898,7 +3897,7 @@ tables:
 
   ccre_v:
     exposed: true
-    profiles: [daly]
+    profiles: [daly, finngen]
     partition_column: chr
     clustering_columns: [ccre_start]
     resource_derivation:
@@ -3997,7 +3996,7 @@ tables:
 
   ccre_gene_links_v:
     exposed: true
-    profiles: [daly]
+    profiles: [daly, finngen]
     partition_column: chr
     clustering_columns: [symbol, ccre_start]
     resource_derivation:
@@ -4096,7 +4095,7 @@ tables:
 
   encode_biosamples_v:
     exposed: true
-    profiles: [daly]
+    profiles: [daly, finngen]
     clustering_columns: [biosample_id]
     resource_derivation:
       mode: none
@@ -4161,7 +4160,7 @@ tables:
 
   tf_motif_sites_v:
     exposed: true
-    profiles: [daly]
+    profiles: [daly, finngen]
     partition_column: chr
     clustering_columns: [site_start]
     resource_derivation:
@@ -5918,6 +5917,27 @@ profiles:
         metadata_file: "gs://finngen-commons/results_api_data/mapping_files/nmr_ukbb_est_pheno.json"
         metadata_harmonizer: quantitative_pheweb
 
+      # --- regulatory element annotation ---
+      # no `dataset` key: the ENCODE views carry no dataset label, and their
+      # biosamples are ENCODE annotation sets listed in encode_biosamples_v
+      encode4_regulatory:
+        resource: encode
+        version: "ENCODE4 (cCRE registry V4, rE2G, TF ChIP-seq rPeaks, JASPAR 2026)"
+        description: >-
+          ENCODE4 regulatory annotation keyed on the cCRE registry V4: each element's class
+          and the biosamples it is active in (measured DNase / histone / CTCF signal), the
+          transcription factors whose ChIP-seq representative peaks overlap it (measured
+          binding), the genes ENCODE-rE2G predicts it regulates and in which biosamples
+          (thresholded model predictions), and JASPAR 2026 motif matches inside ChIP-seq
+          peaks of the same factor (predicted sites with binding evidence). Served from the
+          ccre_v, ccre_gene_links_v, encode_biosamples_v and tf_motif_sites_v views.
+        author: "ENCODE Consortium"
+        publication_date: "NA"
+        data_type: regulatory_elements
+        trait_type: null
+        metadata_file: null
+        metadata_harmonizer: null
+
   daly:
     # LicenseRef-HPO (c5.hpo) on academic deployments only: the HPO's own terms (cite, show
     # the version, do not alter), and its OMIM/Orphanet-derived annotations are unverified
@@ -7115,7 +7135,7 @@ profiles:
         metadata_harmonizer: finngen_r13
 
       # --- regulatory element annotation ---
-      # daly only, and no `dataset` key: the ENCODE views carry no dataset label, and their
+      # no `dataset` key: the ENCODE views carry no dataset label, and their
       # biosamples are ENCODE annotation sets listed in encode_biosamples_v
       encode4_regulatory:
         resource: encode

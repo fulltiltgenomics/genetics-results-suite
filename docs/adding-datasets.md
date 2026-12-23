@@ -1270,8 +1270,8 @@ BigQuery-only, with its own MCP tools. What it is and why it is shaped as a
 cCRE-keyed hub: "ENCODE regulatory hub" in `docs/project-spec.md`. Where it departs from the
 template above:
 
-1. **A registry entry with no `dataset` key.** `encode4_regulatory` exists under the daly
-   profile as the product's metadata (version, description, `data_type`), but the views carry
+1. **A registry entry with no `dataset` key.** `encode4_regulatory` exists under each
+   profile that serves the hub as the product's metadata (version, description, `data_type`), but the views carry
    no `dataset` column for it to name. Each view block therefore sets `resource_derivation` to
    `mode: none` and `dataset_cross_check` to an `excluded_reason` (see
    [datasets-yaml-schema.md](datasets-yaml-schema.md)); the reasons are in the blocks.
@@ -1299,17 +1299,19 @@ template above:
    cCRE.
 6. **Tools gated by profile and by a deployment flag.** The tools and the hub's prompt blocks
    are offered where the profile is in genetics-mcp-server's `ENCODE_REGULATORY_PROFILES`
-   (daly and finngen) **and** the deployment's `encode_regulatory_enabled` tfvar is true
-   (`deploy.sh` renders it into chat-backend's and mcp-server's `ENCODE_REGULATORY_ENABLED`).
-   The views and SDK functions follow the profile alone (`profiles:` here, `_PROFILE_GATED`
-   there) and are daly-only: `scripts/check-example-scans.py`, run by `deploy.sh`, checks every
-   view a profile exposes against the live dataset whatever the flag says, so a view declared
-   before its tables are loaded refuses the deploy. Enabling the hub on finngen takes, in order:
-   create the four tables and views in finngen's dataset from genetics-results-db `schemas/`
+   **and** the deployment's `encode_regulatory_enabled` tfvar is true (`deploy.sh` renders it
+   into chat-backend's and mcp-server's `ENCODE_REGULATORY_ENABLED`). The views and SDK
+   functions follow the profile alone (`profiles:` here, `_PROFILE_GATED` there).
+   `scripts/check-example-scans.py`, run by `deploy.sh`, checks every view a profile exposes
+   against the live dataset whatever the flag says, so a view declared before its tables are
+   loaded refuses the deploy. Enabling the hub on another profile therefore takes, in order:
+   copy the release beside that deployment's dataset (a load needs the files in the dataset's
+   region); create the four tables and views from genetics-results-db `schemas/`
    (`load_encode.sh` only loads into existing tables; `scripts/setup_bigquery.sh` is the repo's
-   way but rebuilds every view in the dataset), then load them with `load_encode.sh`; add finngen to the four views'
-   `profiles` here (then `./scripts/sync-datasets.sh`) and to the two `regulatory_elements_by_*`
-   entries of genetics-mcp-server's `_PROFILE_GATED`; set `encode_regulatory_enabled = true`.
+   way but rebuilds every view in the dataset), then load them with `load_encode.sh`; add the
+   profile to the four views' `profiles` here and the registry entry to its `datasets` (then
+   `./scripts/sync-datasets.sh`), and to the two `regulatory_elements_by_*` entries of
+   genetics-mcp-server's `_PROFILE_GATED`; set `encode_regulatory_enabled = true`.
 7. **Rehearsal first.** The release is loaded into `genetics_results_dev` before production
    (`docs/project-spec.md`, "There is no development deployment — and the BigQuery rehearsal
    dataset"); staging can be pointed at it. db-api's allow-list comes from the

@@ -541,15 +541,15 @@ mcp-server's copy keeps the json and filters at import, and db-api refuses a gat
 both read `CONFIG_PROFILE`, which `k8s/deployments/` gives db-api, chat-backend and mcp-server.
 
 The ENCODE regulatory hub is the case where this decides what a deployment is told about at
-all: its views and its SDK functions are gated to the daly profile (the `profiles` keys in
+all: its views and its SDK functions are gated by profile (the `profiles` keys in
 `configs/datasets.yaml`, the `_PROFILE_GATED` rows that `sandbox/stubs/_availability.json`
-copies), so an image built for any other profile ships none of their schema files, README rows
+copies), so an image built for a profile outside them ships none of their schema files, README rows
 or defs. What the shipped text discloses is public ENCODE and JASPAR annotation and
 how to query it; nothing in it is per-user or secret. The disclosure that matters is the views'
 existence, and that is what the gate withholds. db-api's `/schema` resource block is the one
 surface that is not profile-filtered, so the `encode` resource is withheld from it by name
 (genetics-results-db `docs/project-spec.md`, the `resources` paragraph under `/schema`).
-Whether a daly deployment has the tables loaded is not a profile fact:
+Whether a deployment has the tables loaded is not a profile fact:
 `ENCODE_REGULATORY_ENABLED` gates the chat tools and prompt blocks on it, but not the schema
 files or the SDK functions, which follow the profile alone.
 

@@ -9,10 +9,12 @@
       "finngen"
     ],
     "regulatory_elements_by_variant": [
-      "daly"
+      "daly",
+      "finngen"
     ],
     "regulatory_elements_by_gene": [
-      "daly"
+      "daly",
+      "finngen"
     ],
     "protein_models": [
       "daly",
