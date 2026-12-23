@@ -1305,12 +1305,14 @@ template above:
    there) and are daly-only: `scripts/check-example-scans.py`, run by `deploy.sh`, checks every
    view a profile exposes against the live dataset whatever the flag says, so a view declared
    before its tables are loaded refuses the deploy. Enabling the hub on finngen takes, in order:
-   load the tables into finngen's dataset with `load_encode.sh`; add finngen to the four views'
+   create the four tables and views in finngen's dataset from genetics-results-db `schemas/`
+   (`load_encode.sh` only loads into existing tables; `scripts/setup_bigquery.sh` is the repo's
+   way but rebuilds every view in the dataset), then load them with `load_encode.sh`; add finngen to the four views'
    `profiles` here (then `./scripts/sync-datasets.sh`) and to the two `regulatory_elements_by_*`
    entries of genetics-mcp-server's `_PROFILE_GATED`; set `encode_regulatory_enabled = true`.
 7. **Rehearsal first.** The release is loaded into `genetics_results_dev` before production
    (`docs/project-spec.md`, "There is no development deployment — and the BigQuery rehearsal
-   dataset"), and daly-staging is pointed at it. db-api's allow-list comes from the
+   dataset"); staging can be pointed at it. db-api's allow-list comes from the
    `datasets-config` ConfigMap, so staging answers 403 for the new views until the ConfigMap
    it runs with carries their blocks.
 

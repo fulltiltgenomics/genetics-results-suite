@@ -852,11 +852,11 @@ every file, checks each table's row count against the manifest and replaces all 
 in one transaction, so the arrays never point at another release's biosamples. Its dataset
 argument has no default.
 
-**Proving ground.** The views are loaded in the rehearsal dataset `genetics_results_dev`
-(see "There is no development deployment — and the BigQuery rehearsal dataset"), which
-daly-staging reads while the hub is validated there. The motif table there holds a pilot
-subset of chromosomes; the genome-wide motif munge is still running. The views are not in the
-production `genetics_results` dataset yet.
+**Proving ground.** A release is rehearsed in a `genetics_results_dev` clone (see "There is no
+development deployment — and the BigQuery rehearsal dataset") before it is loaded into
+`genetics_results`. `load_encode.sh` loads into tables that already exist: on a dataset
+without them, apply the four tables and four views under genetics-results-db `schemas/`
+first (`scripts/setup_bigquery.sh` does, but rebuilds every view in the dataset).
 
 ### Single-cell expression by cell type (CELLxGENE)
 
