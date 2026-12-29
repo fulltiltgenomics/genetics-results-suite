@@ -95,29 +95,9 @@ def _reexec_under_mcp_venv():
     module resolves out of THAT tree afterwards, so a globally installed copy cannot silently
     stand in for the branch under test."""
     try:
-        mcp = siblings.resolve_matching("genetics-mcp-server")
+        return siblings.reexec_under_mcp_venv(__file__, "_E2E_REEXEC")
     except siblings.SiblingError as exc:
         die(str(exc))
-    if mcp is None:
-        die("no genetics-mcp-server checkout found beside this one")
-    python = os.path.join(mcp, ".venv", "bin", "python")
-    if not os.path.exists(python):
-        die(f"{python} is missing; create the checkout's venv first")
-    # Unconditional, not "only if the import fails": an editable install of the MAIN checkout
-    # in the ambient interpreter imports perfectly and would have this harness testing master
-    # while reporting on the worktree. PYTHONPATH goes ahead of site-packages so the venv's own
-    # editable install cannot win either.
-    if os.environ.get("_E2E_REEXEC") != "1":
-        env = dict(os.environ)
-        env["PYTHONPATH"] = os.path.join(mcp, "src") + os.pathsep + env.get("PYTHONPATH", "")
-        env["_E2E_REEXEC"] = "1"
-        os.execve(python, [python, os.path.abspath(__file__)] + sys.argv[1:], env)
-    import genetics_mcp_server
-    resolved = os.path.realpath(os.path.dirname(genetics_mcp_server.__file__))
-    expected = os.path.realpath(os.path.join(mcp, "src", "genetics_mcp_server"))
-    if resolved != expected:
-        die(f"genetics_mcp_server resolves to {resolved}, not the tree under test {expected}")
-    return mcp
 
 
 # --------------------------------------------------------------------------------------

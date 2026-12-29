@@ -175,6 +175,37 @@ def resolve_matching(repo, suite_dir=ROOT):
     return main
 
 
+def reexec_under_mcp_venv(script, marker):
+    """Re-exec `script` under the matching genetics-mcp-server checkout's venv with that
+    checkout's src first on PYTHONPATH, then confirm the package resolves out of THAT tree;
+    returns the checkout. `marker` is the environment variable that says the re-exec has
+    happened.
+
+    Unconditional, not "only if the import fails": an editable install of the MAIN checkout
+    in the ambient interpreter imports perfectly and would have a harness testing master
+    while reporting on the worktree. PYTHONPATH goes ahead of site-packages so the venv's own
+    editable install cannot win either.
+    """
+    mcp = resolve_matching("genetics-mcp-server")
+    if mcp is None:
+        raise SiblingError("no genetics-mcp-server checkout found beside this one")
+    python = os.path.join(mcp, ".venv", "bin", "python")
+    if not os.path.exists(python):
+        raise SiblingError(f"{python} is missing; create the checkout's venv first")
+    if os.environ.get(marker) != "1":
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.path.join(mcp, "src") + os.pathsep + env.get("PYTHONPATH", "")
+        env[marker] = "1"
+        os.execve(python, [python, os.path.abspath(script)] + sys.argv[1:], env)
+    import genetics_mcp_server
+    resolved = os.path.realpath(os.path.dirname(genetics_mcp_server.__file__))
+    expected = os.path.realpath(os.path.join(mcp, "src", "genetics_mcp_server"))
+    if resolved != expected:
+        raise SiblingError(
+            f"genetics_mcp_server resolves to {resolved}, not the tree under test {expected}")
+    return mcp
+
+
 def resolve_all(suite_dir=ROOT):
     return {r: resolve(r, suite_dir) for r in SUITE_REPOS}
 

@@ -1714,25 +1714,8 @@ def main():
             skip(group, f"{NOT_YET[group]}: not implemented yet")
         print(f"  [{group}] {time.monotonic() - started:.1f} s")
 
-    print(f"\n{checks.CHECKS - len(checks.FAILURES)}/{checks.CHECKS} checks passed")
-    if checks.SKIPPED:
-        print("NOT MEASURED:")
-        for item in checks.SKIPPED:
-            print(f"  - {item}")
-    if checks.FAILURES:
-        print("FAILED:")
-        for item in checks.FAILURES:
-            print(f"  - {item}")
-        return 1
-    return 0
+    return checks.summary()
 
 
 if __name__ == "__main__":
-    # exit 1 is reserved for a red check; anything unexpected is the harness failing to run
-    try:
-        sys.exit(main())
-    except SystemExit:
-        raise
-    except BaseException as exc:
-        print(f"HARNESS: unexpected {type(exc).__name__}: {exc}", file=sys.stderr)
-        sys.exit(2)
+    checks.run(main)

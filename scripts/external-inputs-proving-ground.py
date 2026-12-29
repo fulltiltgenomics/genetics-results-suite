@@ -270,25 +270,9 @@ def reexec_under_mcp_venv():
     resolves out of THAT tree, so an editable install of the main checkout cannot stand in
     for the branch under test."""
     try:
-        mcp = siblings.resolve_matching("genetics-mcp-server")
+        return siblings.reexec_under_mcp_venv(__file__, "_INPUTS_PG_REEXEC")
     except siblings.SiblingError as exc:
         die(str(exc))
-    if mcp is None:
-        die("no genetics-mcp-server checkout found beside this one")
-    python = os.path.join(mcp, ".venv", "bin", "python")
-    if not os.path.exists(python):
-        die(f"{python} is missing; create the checkout's venv first")
-    if os.environ.get("_INPUTS_PG_REEXEC") != "1":
-        env = dict(os.environ)
-        env["PYTHONPATH"] = os.path.join(mcp, "src") + os.pathsep + env.get("PYTHONPATH", "")
-        env["_INPUTS_PG_REEXEC"] = "1"
-        os.execve(python, [python, os.path.abspath(__file__)] + sys.argv[1:], env)
-    import genetics_mcp_server
-    resolved = os.path.realpath(os.path.dirname(genetics_mcp_server.__file__))
-    expected = os.path.realpath(os.path.join(mcp, "src", "genetics_mcp_server"))
-    if resolved != expected:
-        die(f"genetics_mcp_server resolves to {resolved}, not the tree under test {expected}")
-    return mcp
 
 
 def execute(sandbox_url, code, inputs=None, timeout_s=60):
@@ -632,27 +616,8 @@ def main():
     sock.close()
     check("the origin is stopped when the run ends", stopped, f"still listening on :{port}")
 
-    print(f"\n{checks.CHECKS - len(checks.FAILURES)}/{checks.CHECKS} checks passed")
-    if checks.SKIPPED:
-        print("NOT MEASURED:")
-        for item in checks.SKIPPED:
-            print(f"  - {item}")
-    if checks.FAILURES:
-        print("FAILED:")
-        for item in checks.FAILURES:
-            print(f"  - {item}")
-        return 1
-    return 0
+    return checks.summary()
 
 
 if __name__ == "__main__":
-    # exit 1 is reserved for a red check. An unexpected exception — http.client.BadStatusLine
-    # is not an OSError and walks straight out of http_json, for one — is the harness failing
-    # to run, which the 0/1/2 convention spells 2.
-    try:
-        sys.exit(main())
-    except SystemExit:
-        raise
-    except BaseException as exc:
-        print(f"HARNESS: unexpected {type(exc).__name__}: {exc}", file=sys.stderr)
-        sys.exit(2)
+    checks.run(main)

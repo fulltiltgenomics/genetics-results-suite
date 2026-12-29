@@ -48,3 +48,32 @@ def case(name):
             check(name, True)
 
     return wrap
+
+
+def summary():
+    """Print the tally with what was not measured and what failed; 1 when a check failed, else
+    0, for a harness to return from main()."""
+    print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")
+    if SKIPPED:
+        print("NOT MEASURED:")
+        for item in SKIPPED:
+            print(f"  - {item}")
+    if FAILURES:
+        print("FAILED:")
+        for item in FAILURES:
+            print(f"  - {item}")
+        return 1
+    return 0
+
+
+def run(main):
+    """Exit with main()'s code. 1 is reserved for a red check, so an unexpected exception —
+    http.client.BadStatusLine is not an OSError and walks straight out of an HTTP helper, for
+    one — is the harness failing to run, which the 0/1/2 convention spells 2."""
+    try:
+        sys.exit(main())
+    except SystemExit:
+        raise
+    except BaseException as exc:
+        print(f"HARNESS: unexpected {type(exc).__name__}: {exc}", file=sys.stderr)
+        sys.exit(2)

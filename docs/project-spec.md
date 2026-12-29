@@ -2290,12 +2290,15 @@ the path and the reason, never the "not checked out on this machine" message.
 The four existing resolvers are deliberately **not** retrofitted onto it yet. `resolve_matching()`
 is the worktree-aware form: from a linked worktree it prefers the sibling's worktree of the same
 name, so a harness that re-execs under genetics-mcp-server's venv cannot silently test master.
+`reexec_under_mcp_venv()` is that re-exec.
 
 Two modules sit beside it. `scripts/lib/paths.py` holds the repo's fixed locations — `ROOT`, the
 k8s and sandbox directories, the canonical registry, dev-stack.sh's run directory — so a script
 under `scripts/` carries one `sys.path.insert` line and nothing else about the layout.
 `scripts/lib/checks.py` is the pass/fail/skip recorder every host-side harness reports through,
-the supervisor check groups included (`supervisor_tests/harness.py` re-exports it). The two
+the supervisor check groups included (`supervisor_tests/harness.py` re-exports it). It also
+holds the closing tally (`summary()`) and the wrapper that turns an unexpected exception into
+exit 2 (`run()`), for a harness whose ending is no more than that. The two
 `build-checks.py` keep their own copy of its decorator form because each runs inside its image
 build, whose context is that one directory; `configs/twins.yaml` declares the pair.
 
