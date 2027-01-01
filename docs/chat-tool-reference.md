@@ -165,8 +165,8 @@ model reads, and the check reads the resolved set rather than re-deriving anythi
 | `ENABLE_SUBAGENTS` | `false` | `launch_subagents` |
 | `ENABLE_LITERATURE_SEARCH` | `true` | `search_scientific_literature` — and with it ~2.2 KB of citation, backend-naming and result-reading guidance, because the prompt gate keys on the name; the literature-grading rubric names no tool and stays (section 4a) |
 | `ALPHAGENOME_ENABLED` **and** `ALPHAGENOME_API_KEY` | `false` / unset | `get_alphagenome_variant_predictions`, `compare_alphagenome_with_measured` — either one missing withdraws both tools, and the opt-in prompt block with them |
-| `CELL_TYPE_EXPRESSION_ENABLED` **and** `CONFIG_PROFILE` | `false` / unset | `get_cell_type_expression` unless the flag is true and the profile is in `CELL_TYPE_EXPRESSION_PROFILES`. `deploy.sh` sets the flag exactly where the deployment gives results-api a release pointer; elsewhere results-api registers no such route, and the SDK binds and stubs `genetics.cell_type_expression` only where `CONFIG_PROFILE` is in that same set (`sdk/__init__.py`'s `_PROFILE_GATED`; the sandbox image carries the profile it was built for), so a finngen deployment lists it nowhere |
-| `PROTEIN_STRUCTURE_ENABLED` **and** `CONFIG_PROFILE` | `false` / unset | the protein structure tools (`PROTEIN_STRUCTURE_TOOLS` in `config/settings.py`) unless the flag is true and the profile is in `PROTEIN_STRUCTURE_PROFILES`, and with them the `protein` source of `get_variant_annotations`, which the executor answers "not available" for. `deploy.sh` derives the flag from the deployment's protein structure release pointer, as for the row above, and refuses a pointer on any profile but daly |
+| `CELL_TYPE_EXPRESSION_ENABLED` **and** `CONFIG_PROFILE` | `false` / unset | `get_cell_type_expression` unless the flag is true and the profile is in `CELL_TYPE_EXPRESSION_PROFILES`. `deploy.sh` sets the flag exactly where the deployment gives results-api a release pointer; elsewhere results-api registers no such route, and the SDK binds and stubs `genetics.cell_type_expression` only where `CONFIG_PROFILE` is in that same set (`sdk/__init__.py`'s `_PROFILE_GATED`; the sandbox image carries the profile it was built for), so a deployment on any other profile lists it nowhere |
+| `PROTEIN_STRUCTURE_ENABLED` **and** `CONFIG_PROFILE` | `false` / unset | the protein structure tools (`PROTEIN_STRUCTURE_TOOLS` in `config/settings.py`) unless the flag is true and the profile is in `PROTEIN_STRUCTURE_PROFILES`, and with them the `protein` source of `get_variant_annotations`, which the executor answers "not available" for. `deploy.sh` derives the flag from the deployment's protein structure release pointer, as for the row above, and refuses a pointer that is not a `gs://…/releases/CURRENT` URI |
 | `ENCODE_REGULATORY_ENABLED` **and** `CONFIG_PROFILE` | `false` / unset | `get_regulatory_elements_by_variant`, `get_regulatory_elements_by_gene` unless the flag is true and the profile is in `ENCODE_REGULATORY_PROFILES`, and with them the hub's prompt blocks (`encode_hub_blocks()`, rendered by `Settings.encode_regulatory_offered`, so the science, SQL and SDK rules go too). `deploy.sh` reads the flag from the `encode_regulatory_enabled` tfvar; nothing checks the dataset has the tables |
 | `SANDBOX_ENABLED` | `false` | `run_analysis` only; `list_capabilities` and `read_artifact` are inert without a sandbox rather than broken by it |
 
@@ -519,12 +519,14 @@ Sections in the **unfiltered** `condensed` text, in order: Core Principles; Anal
 fragments name the passes); Tool Usage Guidelines; Choosing How to Get Data; The Database;
 Data Sources and Resource Names (with Pseudo Credible Sets and Credible Set Membership — the
 latter emitted twice unfiltered, once in each per-surface wording); Data Domains and Outside
-Resources (Variant Annotation Sources; Functional / Regulatory Readouts; AlphaGenome variant
+Resources (Variant Annotation Sources; Functional / Regulatory Readouts; ENCODE Regulatory Hub,
+rendered only where `Settings.encode_regulatory_offered`; AlphaGenome variant
 predictions (opt-in); Users' own custom GWAS (sandbox userresults), FinnGen R12
 sex-specific and recessive GWAS and FinnGen phenotype principal components (PC GWAS) — each
 rendered only where results-api names on-request datasets of its kind, so on daly the last
 alone; HLA / the MHC region; Dosage
-sensitivity / rare CNVs; Protein Annotation (UniProt); Drug and Target Evidence (ChEMBL); Mouse
+sensitivity / rare CNVs; Protein Annotation (UniProt); Protein Structure (frozen release);
+Drug and Target Evidence (ChEMBL); Mouse
 Model Evidence (search_mgi)); Subagent
 Orchestration; Response Style; Handling Uncertainty; Out of Scope and Limitations;
 Contextualizing Findings Against Prior Knowledge; Prohibited; Terminology;
@@ -535,14 +537,16 @@ and last the generated `# BigQuery view reference` — one H2 per view, built fr
 What each surface actually gets, under the deployed flags (subagents off, sandbox on,
 AlphaGenome on — section 2a) — re-derive with
 `default_system_prompt("FinnGenie", tool_names=...)` rather than trusting these. The
-unfiltered text is 187,803 chars. Measured 2026-11-12 at genetics-mcp-server `c8f9722`, with the
-fetcher hosts and on-request datasets pinned as the header describes:
+unfiltered text is 207,014 chars. Measured 2027-01-01 at genetics-mcp-server `5c4f271`, with the
+fetcher hosts and on-request datasets pinned as the header describes and `CONFIG_PROFILE` unset, as
+the recipe runs — so the profile-gated views are not in the view reference and the code
+surface on a daly or finngen deployment is longer:
 
 | profile | tools | prompt chars | dropped relative to the unfiltered text |
 |---|---|---|---|
-| `None` (default), `api`, `bigquery`, `rag`, `nocode` | 68 | 31,039 | Subagent Orchestration, whose tool the flags disable, and with them the `launch_subagents` wording of every clause that has a subagent-free twin. `run_analysis` is not on this surface either, so the script guidance and the view reference go with it |
-| `code` | 22 | 179,517 | the above except the script guidance, plus Variant Annotation Sources and every clause routing to a tool the SDK replaces — `get_credible_set_by_id`, `analyze_variant_list`, and the "prefer the dedicated API tools" wording, which the script wording replaces. Larger than the no-code prompt despite the drops because the BigQuery view reference is inlined on this surface only (143,459 chars of it, measured as `len(schema_docs.schema_reference())`) |
-| `code` with `SANDBOX_ENABLED=false` | 21 | 20,810 | also Choosing How to Get Data, The Database, Credible Set Membership, HLA / the MHC region and Dosage sensitivity — `genetics.sql` inside a script was this surface's only route to the database, so the database-routing blocks go with it |
+| `None` (default), `api`, `bigquery`, `rag`, `nocode` | 68 | 32,116 | Subagent Orchestration, whose tool the flags disable, and with them the `launch_subagents` wording of every clause that has a subagent-free twin. `run_analysis` is not on this surface either, so the script guidance and the view reference go with it |
+| `code` | 22 | 197,415 | the above except the script guidance, plus Variant Annotation Sources and every clause routing to a tool the SDK replaces — `get_credible_set_by_id`, `analyze_variant_list`, and the "prefer the dedicated API tools" wording, which the script wording replaces. Larger than the no-code prompt despite the drops because the BigQuery view reference is inlined on this surface only (160,315 chars of it, measured as `len(schema_docs.schema_reference())`) |
+| `code` with `SANDBOX_ENABLED=false` | 21 | 21,257 | also Choosing How to Get Data, The Database, Credible Set Membership, HLA / the MHC region and Dosage sensitivity — `genetics.sql` inside a script was this surface's only route to the database, so the database-routing blocks go with it |
 
 Since the collapse there is **one prompt for five of the six values**: the gate is keyed on
 tool names, those five resolve to the same 68 tools, and the five prompts are
@@ -2231,6 +2235,59 @@ Get open-chromatin (scATAC/snATAC/bulk-ATAC/chromHMM) atlas peaks near a gene, s
 
 `required`: ['gene']
 
+#### `get_regulatory_elements_by_variant`
+`TOOL_DEFINITIONS` — group `results`
+
+Description as sent to the model:
+
+```text
+Get the ENCODE candidate cis-regulatory elements (cCREs, registry V4, GRCh38) at or near a variant, with what ENCODE says about each: which biosamples it is active in, which genes it is predicted to regulate, which transcription factors bind it, and which motif sites cover the variant itself. Use this for "what regulatory element is this non-coding variant in, and what does it do?".
+
+Evidence kinds differ, and the answer must say which is which:
+- MEASURED: the cCRE's registry `class` (dELS distal enhancer-like, pELS proximal enhancer-like, PLS promoter-like, CA, CA-CTCF, CA-H3K4me3, CA-TF, TF) and its per-biosample `activity` (DNase / histone / CTCF signal); `tfs`, which is TF ChIP-seq binding.
+- PREDICTED: `linked_genes` are ENCODE-rE2G enhancer-gene predictions (a model, thresholded), not measured contacts or perturbations; `motif_sites` are JASPAR motif matches, kept only where the site lies inside a ChIP-seq peak of the same factor, so a match is a predicted site of a factor that is measured bound there. score is 100 x -log10(match p); 400 (p <= 1e-4) is the conventional match threshold, but stored matches go well below it (to p ~ 0.03), so most returned sites are weaker than that unless `min_motif_score` is raised.
+
+Each element: `ccre_id`, `chr` (X=23), `ccre_start`/`ccre_end` (0-based half-open BED), `class`, `distance_bp` from the variant (0 when inside, otherwise within `padding`); `activity` = `n_active_biosamples` (distinct ENCODE biosamples where the element is anything but Unclassified / Low-DNase) with the top organs, top biosample terms and per-biosample activity classes by count — a summary, not the per-biosample rows; `tfs` = factors with `n_biosamples_bound` of `n_biosamples_tested` biosample terms (most factors were assayed in ONE term, so bound in 1 of 1 is the common case and is NOT evidence of ubiquity; a factor that is absent may never have been assayed in a relevant cell type); `linked_genes` = symbol, ensembl_gene_id, `n_biosamples` (rE2G biosample sets predicting the link), `max_score`, `distance_to_tss`, `is_nearest_gene` (nearest TSS in rE2G's own gene list, which includes lncRNAs), `is_self_promoter` and the top biosample terms by score. Self-promoter links are the gene's own promoter, not enhancer evidence: they are returned but flagged, so say so rather than presenting them as an enhancer target. `motif_sites` are the stored sites covering the variant position with score >= `min_motif_score` (default 0, every stored site), strongest first, with the cCRE each lies in.
+
+`organ` / `biosample` restrict the activity summary and the linked genes to matching biosamples (an element with no activity there is still listed, with n_active_biosamples 0); a biosample can carry several organ labels and `top_organs` counts each, so the same biosamples can appear under more than one organ (e.g. 'bodily fluid' beside 'blood'). An empty `elements` list means no cCRE within `padding` of the position, not that the region is inert.
+```
+
+| parameter | type | req | default | enum / items / bounds | description |
+|---|---|---|---|---|---|
+| `variant` | `string` | no | — | — | Variant as chr:pos:ref:alt (e.g. '21:44057219:G:A'; X=23). Alternatively give chrom and position. |
+| `chrom` | `string` | no | — | — | Chromosome (1-22, X or 23, Y or 24), with position, when no variant id is given. |
+| `position` | `integer` | no | — | — | 1-based GRCh38 position, with chrom, when no variant id is given. |
+| `padding` | `integer` | no | `150` | `minimum` 0, `maximum` 1000 | bp around the position within which a cCRE counts as near (default 150; 0 = only cCREs containing the position). |
+| `organ` | `string` | no | — | — | Only count biosamples whose ENCODE organ slims include this organ, matched exactly and case-insensitively (e.g. 'blood', 'brain', 'liver', 'heart'). |
+| `biosample` | `string` | no | — | — | Only count biosamples with this ENCODE biosample term, matched exactly and case-insensitively (e.g. 'K562', 'GM12878', 'thoracic aorta'). |
+| `limit` | `integer` | no | `20` | `minimum` 1, `maximum` 100 | Maximum cCREs to return, nearest first (default 20). |
+| `max_per_element` | `integer` | no | `15` | `minimum` 1, `maximum` 1000 | Maximum linked genes and bound TFs listed per cCRE (default 15); `n_linked_genes`, `n_tfs` and the *_truncated flags give the totals. |
+| `min_motif_score` | `integer` | no | `0` | `minimum` 0, `maximum` 1000 | Only return motif sites scoring at least this (100 x -log10 p; default 0 = every stored site; 400 = the conventional p <= 1e-4). |
+
+`required`: []
+
+#### `get_regulatory_elements_by_gene`
+`TOOL_DEFINITIONS` — group `results`
+
+Description as sent to the model:
+
+```text
+Get the ENCODE cCREs (registry V4, GRCh38) that ENCODE-rE2G predicts to regulate a gene, with in how many biosamples and which. Use this for "which regulatory elements act on this gene, and in which cell types/tissues?".
+
+The links are PREDICTIONS (rE2G, a thresholded enhancer-gene model), not measured contacts or perturbations; the cCRE `class` is measured. Each row: `ccre_id`, `chr` (X=23), `ccre_start`/`ccre_end` (0-based half-open BED), `class`, `distance_to_tss`, `is_nearest_gene` (the gene's TSS is the nearest to the cCRE in rE2G's own gene list, which includes lncRNAs), `is_self_promoter`, `n_biosamples` (distinct rE2G biosample sets predicting the link, within the organ / biosample filter when one is given), `max_score` and `top_biosamples` (the top biosample terms by score). Ordered by n_biosamples then max_score. Self-promoter links (the gene's own promoter, not enhancer evidence) are left out unless exclude_self_promoter is false, and then flagged. Rows are capped at `limit` (default 50): `total_count` is every matching cCRE and `truncated` says whether the cap cut them. An empty result for a known gene means no thresholded rE2G link (or none in the filtered biosamples); rE2G names some genes by an older symbol: a current symbol whose links are stored under the old one is matched by Ensembl id, and `re2g_symbol` then says which symbol the rows are stored under. For the TFs bound at and activity of one of these cCREs, call get_regulatory_elements_by_variant at its position.
+```
+
+| parameter | type | req | default | enum / items / bounds | description |
+|---|---|---|---|---|---|
+| `gene` | `string` | yes | — | — | Gene symbol (e.g. 'IL7R') |
+| `organ` | `string` | no | — | — | Only count rE2G biosample sets whose ENCODE organ slims include this organ, matched exactly and case-insensitively (e.g. 'blood', 'brain', 'liver'). |
+| `biosample` | `string` | no | — | — | Only count rE2G biosample sets with this ENCODE biosample term, matched exactly and case-insensitively (e.g. 'K562', 'GM12878'). |
+| `exclude_self_promoter` | `boolean` | no | `true` | — | Leave out the gene's own-promoter links (default true). |
+| `min_biosamples` | `integer` | no | `1` | `minimum` 1, `maximum` 100000 | Only cCREs whose link is predicted in at least this many biosample sets (default 1). |
+| `limit` | `integer` | no | `50` | `minimum` 1, `maximum` 100000 | Maximum rows to return (default 50). When `truncated` is true, raise this, raise min_biosamples or add a filter. |
+
+`required`: ['gene']
+
 #### `get_variant_effect_by_variant`
 `TOOL_DEFINITIONS` — group `results`
 
@@ -2873,7 +2930,7 @@ Get schema for database tables. **Always call this before query_database** to di
 
 | parameter | type | req | default | enum / items / bounds | description |
 |---|---|---|---|---|---|
-| `table` | `string` | no | — | — | Optional: return schema for just this table (e.g. 'gene_burden_results_v'). Omit for all tables. Available: asm_qtl_v, coloc_credsets_v, colocalization_v, credible_sets_v, datasets_v, decode_pqtl_signals_v, dosage_sensitivity_v, exome_gene_bayes_results_v, exome_gene_counts_v, exome_variant_counts_v, exome_variant_results_v, gene_annotations_v, gene_burden_results_v, gnomad_variant_annotation_v, hla_associations_v, mpra_v, open_chromatin_v, peak_to_gene_v, phenotypes_v, rcnv_gene_associations_v, rcnv_segments_v, rcnv_window_associations_v, variant_annotation_v, variant_effect_v |
+| `table` | `string` | no | — | — | Optional: return schema for just this table (e.g. 'gene_burden_results_v'). Omit for all tables. Available: asm_qtl_v, ccre_gene_links_v, ccre_v, cellxgene_datasets_v, cellxgene_expression_v, cellxgene_groups_v, cellxgene_measured_genes_v, cellxgene_summary_v, coloc_credsets_v, colocalization_v, credible_sets_v, datasets_v, decode_pqtl_signals_v, dosage_sensitivity_v, encode_biosamples_v, exome_gene_bayes_results_v, exome_gene_counts_v, exome_variant_counts_v, exome_variant_results_v, gene_annotations_v, gene_burden_results_v, gnomad_missense_constraint_regions_v, gnomad_mpc_v, gnomad_variant_annotation_v, hla_associations_v, missense_residue_v, mpra_v, open_chromatin_v, peak_to_gene_v, phenotypes_v, rcnv_gene_associations_v, rcnv_segments_v, rcnv_window_associations_v, tf_motif_sites_v, variant_annotation_v, variant_effect_v |
 
 `required`: []
 
