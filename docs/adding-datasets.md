@@ -325,13 +325,13 @@ view, pipe its `schemas/<view>.sql` through `bq query` after substituting the
 **There is no dev deployment and no dev BigQuery dataset for either production brand —
 `phewas-development` is production, and so is the daly `finngenie` cluster; the third
 *deployment*, `daly-staging` (cluster `finngenie-staging`), rehearses manifests but shares
-daly production's `genetics_results` (`docs/environments.md`,
+daly production's `genetics_results` (`docs/environments.md`, private internal repo;
 `genetics-results-suite-zaw`).** Anything
 beyond an additive `CREATE OR REPLACE VIEW` (a rename, a re-clustering, a `DROP`) should
 be rehearsed first in the throwaway dataset that
 `scripts/bq-dev-dataset.sh` builds; `setup_bigquery.sh` already takes `PROJECT_ID` /
 `DATASET_ID` / `LOCATION` from the environment, so pointing it at the rehearsal dataset
-needs no file edits. See **`docs/bigquery-dev-dataset.md`**.
+needs no file edits. See **`docs/bigquery-dev-dataset.md`** (private internal repo).
 
 These counts rot easily, so re-derive them rather than trusting this paragraph — and note
 that `phewas-development` is **not reachable from the admin instance** (no kubeconfig
@@ -1051,7 +1051,7 @@ refresh them or add a collection:
    that script's `LICENCES` table first, since a release with none refuses to build. Run
    `scripts/build_gene_sets.sh --stage` (munge `docs/gene-sets.md`); it uploads the bundle to
    daly's bucket under its release id. Another profile's bucket gets a copy by hand and is
-   named by `GENE_SETS_BUCKET` (`docs/environments.md`).
+   named by `GENE_SETS_BUCKET` (`docs/environments.md`, private internal repo).
 2. **`configs/datasets.yaml`** — set `gene_sets.release` to the new bundle's release id;
    staging refuses any other. If a collection carries a licence id not yet listed, add it to
    `profiles.<profile>.gene_set_licences` for each deployment that may carry it — anything
